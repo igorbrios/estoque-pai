@@ -1,6 +1,6 @@
 // Guarda o app no celular para abrir sem internet.
 // Toda vez que mudar algum arquivo do app, aumente a VERSAO para o celular baixar de novo.
-const VERSAO = 'viveiro-v5';
+const VERSAO = 'viveiro-v6';
 const ARQUIVOS = [
   './',
   './index.html',
@@ -18,7 +18,12 @@ const ARQUIVOS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  // cache: 'reload' = busca sempre na internet, nunca uma cópia velha guardada pelo navegador
+  e.waitUntil(
+    caches.open(VERSAO)
+      .then((c) => c.addAll(ARQUIVOS.map((a) => new Request(a, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (e) => {

@@ -7,6 +7,7 @@ import { criarTelas } from './telas.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
+const VERSAO_APP = 'v6'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -150,7 +151,8 @@ function abrirMenu() {
   $('menu').innerHTML = `
     <button data-a="importar">📥 Importar planilha<small>Arquivo .csv do celular (Downloads, Drive)</small></button>
     <button data-a="backup">💾 Salvar backup<small>Último backup: ${quando}</small></button>
-    <button data-a="restaurar">♻️ Restaurar backup<small>Volta tudo como estava no arquivo</small></button>`;
+    <button data-a="restaurar">♻️ Restaurar backup<small>Volta tudo como estava no arquivo</small></button>
+    <div class="versao">versão ${VERSAO_APP}</div>`;
   $('menu').classList.add('on'); $('bMenu').classList.add('on');
 }
 $('bMenu').onclick = () => ($('menu').classList.contains('on') ? fecharMenu() : abrirMenu());
@@ -238,11 +240,13 @@ function toast(t) {
 }
 
 // ---------- primeira vez neste aparelho: a planilha entra sozinha, já alinhada no mapa ----------
-if (!lotes.length && !(await armazem.ler('semeado'))) {
+// (se já tinha algum lote, ele fica; só entram os que faltam)
+if (!(await armazem.ler('semeado'))) {
   const { lotes: daPlanilha } = lerPlanilha(PLANILHA_INICIAL);
-  lotes = juntarPlanilha([], daPlanilha).lotes;
+  const jaTinha = new Set(lotes.map((l) => l.codigo));
+  lotes = juntarPlanilha(lotes.map((l) => l), daPlanilha.filter((p) => !jaTinha.has(p.codigo))).lotes;
   const b = mapa.caixa();
-  enfileirar(lotes, b ? b.x + b.w + 3 : 0, b ? b.y : 0);
+  enfileirar(lotes.filter((l) => !l.contorno), b ? b.x + b.w + 3 : 0, b ? b.y : 0);
   await armazem.gravar('lotes', lotes).catch(erroGuardar);
   await armazem.gravar('semeado', true).catch(() => {});
   mapa.setLotes(lotes.filter((l) => l.contorno));
@@ -254,5 +258,11 @@ setModo('ver');
 
 // ---------- funcionar sem internet ----------
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+  // chegou versão nova: recarrega uma vez sozinho (não precisa fechar e abrir de novo)
+  const tinha = !!navigator.serviceWorker.controller;
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (tinha && !recarregou) { recarregou = true; location.reload(); }
+  });
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').then((r) => r.update()).catch(() => {}));
 }
