@@ -3,11 +3,12 @@ import { criarMapa, TIPOS_REF, PONTOS } from './mapa/mapa.js';
 import { criarEditorChao } from './mapa/chao.js';
 import { SITUACAO, aMedir, diametro, textoEmbalagemCurto, lerPlanilha, juntarPlanilha, textoEmbalagem, enfileirar, proximoId } from './lotes.js';
 import { PLANILHA_INICIAL } from './planilha-inicial.js';
+import { CHAO_BASE, VERSAO_BASE } from './chao-base.js';
 import { criarTelas } from './telas.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v10'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v11'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -267,6 +268,22 @@ if (!(await armazem.ler('semeado'))) {
   setTimeout(() => toast(`🌱 ${lotes.length} lotes da planilha no mapa. Toque num lote → 📍 Mudar de lugar`), 300);
 }
 
+// ---------- chão base (desenho + satélite): entra uma vez, SOMANDO ao que já existe ----------
+// Logado: só depois de juntar com a nuvem (pra não passar por cima de nada). Se a nuvem já tem o chão base, não faz nada.
+let baseFeita = (await armazem.ler('chaoBase')) === VERSAO_BASE;
+function aplicarChaoBase() {
+  if (baseFeita) return;
+  baseFeita = true;
+  armazem.gravar('chaoBase', VERSAO_BASE).catch(() => {});
+  const ids = new Set(chao.map((r) => r.id));
+  if (CHAO_BASE.some((r) => ids.has(r.id))) return; // já veio (de outro aparelho)
+  chao.push(...CHAO_BASE.map((r) => JSON.parse(JSON.stringify(r))));
+  salvarChao(chao);
+  mapa.setChao(chao);
+  mapa.enquadrar();
+  toast('🗺 Chão do viveiro colocado: construções, caminhos e áreas A1–A21');
+}
+
 setModo('ver');
 
 // ---------- nuvem (Firebase) ----------
@@ -283,6 +300,7 @@ import('./nuvem.js')
       atualizarMapa();
     },
     aoEstado: (e) => {
+      if (e.usuario && e.pronto) aplicarChaoBase(); // já juntou com a nuvem
       const antes = estadoNuvem;
       estadoNuvem = e;
       resumo();
@@ -290,8 +308,12 @@ import('./nuvem.js')
       if (e.usuario && e.pronto && !antes?.pronto) toast('☁️ Nuvem ligada: ' + e.usuario);
     },
   }))
-  .then((n) => { nuvem = n; })
-  .catch(() => {});
+  .then((n) => {
+    nuvem = n;
+    // sem conta ligada neste aparelho: põe o chão base direto
+    setTimeout(() => { if (!nuvem.estado().usuario) aplicarChaoBase(); }, 3000);
+  })
+  .catch(() => aplicarChaoBase()); // sem internet na primeira vez
 
 // ---------- funcionar sem internet ----------
 if ('serviceWorker' in navigator) {

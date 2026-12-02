@@ -18,7 +18,7 @@
 import { preencher, centroide, girar } from './geometria.js';
 
 export const TIPOS_REF = { arvore: ['🌳', 'Árvore'], trilha: ['〰', 'Trilha'], casa: ['🏠', 'Construção'], ponto: ['💧', 'Ponto'] };
-export const PONTOS = { torneira: ['🚰', 'Torneira'], caixa: ['🛢', "Caixa d'água"], registro: ['🔧', 'Registro'], poste: ['💡', 'Poste'] };
+export const PONTOS = { torneira: ['🚰', 'Torneira'], caixa: ['🛢', "Caixa d'água"], registro: ['🔧', 'Registro'], poste: ['💡', 'Poste'], area: ['🏷', 'Área'] };
 
 const NS = 'http://www.w3.org/2000/svg';
 const pts = (arr) => arr.map((p) => p[0].toFixed(3) + ',' + p[1].toFixed(3)).join(' ');
@@ -171,6 +171,11 @@ export function criarMapa(host, cfg) {
     for (const r of refs) {
       const eh = r === previa;
       const marcado = sel && sel.tipo === 'ref' && sel.id === r.id;
+      if (r.tipo === 'ponto' && r.icone === 'area') { // área: só o nome, grande e vazado (não tapa os lotes)
+        const [X, Y] = eh ? cruzTela() : tela(r.x, r.y);
+        s += `<g data-ref="${r.id || ''}" class="m-area${marcado ? ' sel' : ''}"><text x="${X}" y="${Y}">${esc(r.nome || 'Área')}</text></g>`;
+        continue;
+      }
       if (r.tipo === 'ponto') {
         const [X, Y] = eh ? cruzTela() : tela(r.x, r.y);
         s += `<g data-ref="${r.id || ''}" class="m-ponto${marcado ? ' sel' : ''}"><circle cx="${X}" cy="${Y}" r="17"/><text class="m-icone" x="${X}" y="${Y}">${(PONTOS[r.icone] || PONTOS.torneira)[0]}</text>` +

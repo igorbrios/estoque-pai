@@ -44,3 +44,7 @@
 
 .m-escala { position: absolute; left: 10px; bottom: 12px; font: 800 13px system-ui, sans-serif; background: rgba(255,255,255,.92); padding: 4px 8px 6px; border-radius: 8px; pointer-events: none; }
 .m-escala i { display: block; height: 6px; border: 3px solid #111; border-top: 0; margin-top: 2px; }
+/* áreas (A1, A2…): nome grande, sem fundo, por cima de tudo mas sem tapar */
+.m-area text { font: 900 22px system-ui, sans-serif; fill: #6a1b9a; fill-opacity: .85; paint-order: stroke; stroke: #fff; stroke-width: 4px; text-anchor: middle; dominant-baseline: central; }
+.m-area.sel text { fill: #000; stroke: #ffd400; }
+.m-modo-chao .m-area text { fill-opacity: 1; }
