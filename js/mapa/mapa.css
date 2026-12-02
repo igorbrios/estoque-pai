@@ -2,21 +2,40 @@
 .mapa { position: relative; overflow: hidden; background: #efe8d6; }
 .mapa-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
 
-.m-terreno { fill: #efe8d6; stroke: #8a7a5a; stroke-width: 2; stroke-dasharray: 8 6; }
 .m-g1 { stroke: rgba(0,0,0,.07); }
 .m-g5 { stroke: rgba(0,0,0,.18); }
-.m-trilha { fill: none; stroke: #d6c29a; stroke-linecap: round; stroke-linejoin: round; }
-.m-copa { fill: rgba(46,98,40,.10); stroke: rgba(40,80,30,.55); stroke-dasharray: 6 5; }
-.m-tronco { fill: #6b4a2b; }
-.m-casa { fill: #8d7b62; stroke: #111; stroke-width: 1.5; }
-.m-ponto { fill: #1e6fd9; stroke: #fff; stroke-width: 2; }
-.m-nome-marco { font: italic 700 12px system-ui, sans-serif; fill: #4b3a22; paint-order: stroke; stroke: #efe8d6; stroke-width: 4px; }
 
+/* chão */
+.m-trilha { fill: none; stroke: #d6c29a; stroke-linecap: round; stroke-linejoin: round; }
+.m-trilha-toque { fill: none; stroke: transparent; stroke-linecap: round; stroke-linejoin: round; }
+.m-trilha-pt { fill: #a08050; }
+.m-copa { fill: rgba(46,98,40,.12); stroke: rgba(40,80,30,.6); stroke-width: 2; stroke-dasharray: 6 5; }
+.m-tronco { fill: #6b4a2b; }
+.m-casa { fill: #8d7b62; stroke: #111; stroke-width: 2; }
+.m-ponto circle { fill: #fff; stroke: #1e6fd9; stroke-width: 3; }
+.m-icone { font-size: 20px; text-anchor: middle; dominant-baseline: central; }
+.m-nome-ref { font: italic 800 13px system-ui, sans-serif; fill: #3d2c14; paint-order: stroke; stroke: #efe8d6; stroke-width: 4px; text-anchor: middle; pointer-events: none; }
+.m-ref.sel .m-copa, .m-ref.sel .m-casa { stroke: #ffd400; stroke-width: 5; stroke-dasharray: none; }
+.m-ref.sel .m-trilha-toque { stroke: #ffd400; }
+.m-ponto.sel circle { stroke: #ffd400; stroke-width: 5; }
+
+/* referência sendo posicionada */
+.m-previa { opacity: .8; }
+.m-previa .m-copa, .m-previa .m-casa { stroke: #e00; stroke-width: 3; stroke-dasharray: 5 4; }
+.m-previa .m-trilha { stroke: #e0b060; }
+.m-guia { stroke: #e00; stroke-width: 2; stroke-dasharray: 6 5; }
+.m-cruz { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; pointer-events: none; display: none; }
+.m-cruz::before, .m-cruz::after { content: ''; position: absolute; background: #e00; box-shadow: 0 0 0 2px #fff; }
+.m-cruz::before { left: 30px; top: 0; width: 4px; height: 64px; }
+.m-cruz::after { top: 30px; left: 0; height: 4px; width: 64px; }
+
+/* lotes */
 .m-lote .m-contorno { fill-opacity: .16; stroke: #111; stroke-width: 1.5; }
 .m-lote .m-muda { stroke: none; }
 .m-lote .m-borda { fill: none; stroke: transparent; stroke-width: 7; }
 .m-lote.sel .m-borda { stroke: #ffd400; }
 .m-lote.sel .m-contorno { stroke: #000; stroke-width: 2.5; }
+.m-modo-chao .m-lotes { opacity: .2; pointer-events: none; }
 
 .m-etiqueta rect { fill: #fff; stroke: #111; stroke-width: 1.5; }
 .m-etiqueta text { font: 800 14px system-ui, sans-serif; fill: #111; }

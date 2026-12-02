@@ -14,22 +14,20 @@
 <body>
   <div class="app">
     <header>
-      <div class="tit"><h1>🌳 Viveiro do Pai</h1><small id="resumo"></small></div>
-      <button id="bTudo" aria-label="Ver o viveiro todo">⌖</button>
+      <div class="tit"><h1 id="titulo">🌳 Viveiro do Pai</h1><small id="resumo"></small></div>
+      <button id="bTudo" class="quad" aria-label="Ver o viveiro todo">⌖</button>
+      <button id="bChao">🗺 Chão</button>
     </header>
 
     <div id="area">
       <div id="mapa"></div>
-      <div class="aviso"><b>VER</b> · Toque num lote para ver detalhes. Arraste para andar. Dois dedos: zoom.</div>
-      <div class="ficha" id="ficha"></div>
+      <div class="aviso" id="aviso"></div>
+      <div class="toast" id="toast"></div>
+      <div class="folha" id="ficha"></div>
+      <div class="folha" id="painelChao"></div>
     </div>
 
-    <nav class="modos">
-      <button class="on"><span>👁</span>Ver</button>
-      <button disabled><span>✋</span>Mover</button>
-      <button disabled><span>✏️</span>Formato</button>
-      <button disabled><span>🔍</span>Buscar</button>
-    </nav>
+    <nav class="modos" id="nav"></nav>
   </div>
   <script type="module" src="js/app.js"></script>
 </body>

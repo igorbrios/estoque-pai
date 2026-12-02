@@ -1,44 +1,61 @@
 // Peça do MAPA — reaproveitável (estoque-pai agora, Energisa depois).
-// Ela só desenha e entende os dedos. O app diz quais são os lotes, as cores e o texto.
+// Ela desenha o chão e os lotes e entende os dedos. O app diz o que fazer quando você toca.
 //
 // const mapa = criarMapa(elemento, {
-//   mundo: { w, h },             // tamanho do viveiro em metros
-//   marcos: [...], trilhas: [[[x,y],...]],
+//   chao: [...],                  // referências: árvore, trilha, casa, ponto (ver TIPOS_REF)
 //   lotes: [{ id, contorno: [[x,y]...], ang, qtd }],
 //   diametro: (lote) => metros,   // tamanho da muda vista de cima
-//   classe: (lote) => 'st-venda', // cor/estilo (CSS)
+//   classe: (lote) => 'st-venda', // cor/estilo do lote (CSS)
 //   etiqueta: (lote, nivel) => ['linha 1', 'linha 2'],  // nivel: 'longe' | 'medio' | 'perto'
-//   aoTocar: (id | null) => {},
+//   aoTocar: ({ tipo: 'lote' | 'ref', id } | null) => {},
+//   aoMudarVista: (vista) => {},  // pra lembrar onde você parou
+//   vista: { s, tx, ty } | null,
 //   margemTopo: 0,                // px livres em cima (faixa de aviso)
 // });
+// Unidade: metros. x = leste, y = sul. O mapa não tem borda: cresce com o que você desenha.
 
-import { preencher, centroide } from './geometria.js';
+import { preencher, centroide, girar } from './geometria.js';
+
+export const TIPOS_REF = { arvore: ['🌳', 'Árvore'], trilha: ['〰', 'Trilha'], casa: ['🏠', 'Construção'], ponto: ['💧', 'Ponto'] };
+export const PONTOS = { torneira: ['🚰', 'Torneira'], caixa: ['🛢', "Caixa d'água"], registro: ['🔧', 'Registro'], poste: ['💡', 'Poste'] };
 
 const NS = 'http://www.w3.org/2000/svg';
 const pts = (arr) => arr.map((p) => p[0].toFixed(3) + ',' + p[1].toFixed(3)).join(' ');
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function cantosCasa(r) {
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+    const [p, q] = girar((a * r.w) / 2, (b * r.h) / 2, r.ang || 0);
+    return [r.x + p, r.y + q];
+  });
+}
 
 export function criarMapa(host, cfg) {
   host.classList.add('mapa');
   host.innerHTML = `
-    <svg class="mapa-svg"><g class="m-mundo"><g class="m-chao"></g><g class="m-lotes"></g></g><g class="m-ui"></g></svg>
+    <svg class="mapa-svg"><g class="m-mundo"><g class="m-grade"></g><g class="m-chao"></g><g class="m-lotes"></g><g class="m-previa"></g></g><g class="m-ui"></g></svg>
+    <div class="m-cruz"></div>
     <div class="m-escala"></div>`;
   const svg = host.querySelector('svg');
-  const mundoG = host.querySelector('.m-mundo');
-  const chaoG = host.querySelector('.m-chao');
-  const lotesG = host.querySelector('.m-lotes');
-  const uiG = host.querySelector('.m-ui');
-  const escalaEl = host.querySelector('.m-escala');
+  const $ = (s) => host.querySelector(s);
+  const mundoG = $('.m-mundo'), gradeG = $('.m-grade'), chaoG = $('.m-chao'), lotesG = $('.m-lotes'), previaG = $('.m-previa'), uiG = $('.m-ui');
+  const cruzEl = $('.m-cruz'), escalaEl = $('.m-escala');
 
   let lotes = cfg.lotes || [];
-  let sel = null;
-  const V = { s: 20, tx: 0, ty: 0 }; // s = pixels por metro
-  const cache = new Map(); // id -> { chave, potes, vagas }
+  let chao = cfg.chao || [];
+  let sel = null;          // { tipo, id }
+  let previa = null;       // referência sendo posicionada (segue a cruz)
+  let cruzBaixo = -1;      // -1 = cruz desligada; senão px escondidos embaixo (painel)
+  let modoChao = false;
+  const V = cfg.vista ? { ...cfg.vista } : { s: 22, tx: 0, ty: 0 }; // s = pixels por metro
+  const cache = new Map();
 
   // ---------- conversões ----------
   const W = () => svg.clientWidth, H = () => svg.clientHeight;
   const tela = (x, y) => [V.tx + x * V.s, V.ty + y * V.s];
   const noMundo = (X, Y) => [(X - V.tx) / V.s, (Y - V.ty) / V.s];
   const posDedo = (e) => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const cruzTela = () => [W() / 2, Math.round(((cfg.margemTopo || 0) + H() - Math.max(0, cruzBaixo)) / 2)];
 
   function geo(l) {
     const d = cfg.diametro(l);
@@ -51,26 +68,67 @@ export function criarMapa(host, cfg) {
     return c;
   }
 
-  // ---------- chão ----------
-  function desenhaChao() {
-    const { w, h } = cfg.mundo;
-    let s = `<rect class="m-terreno" x="0" y="0" width="${w}" height="${h}" vector-effect="non-scaling-stroke"/>`;
-    for (let x = 0; x <= w; x++) s += `<line class="${x % 5 ? 'm-g1' : 'm-g5'}" x1="${x}" y1="0" x2="${x}" y2="${h}" vector-effect="non-scaling-stroke"/>`;
-    for (let y = 0; y <= h; y++) s += `<line class="${y % 5 ? 'm-g1' : 'm-g5'}" x1="0" y1="${y}" x2="${w}" y2="${y}" vector-effect="non-scaling-stroke"/>`;
-    for (const t of cfg.trilhas || []) s += `<polyline class="m-trilha" points="${pts(t)}" stroke-width="1.2"/>`;
-    for (const m of cfg.marcos || []) {
-      if (m.tipo === 'arvore') s += `<circle class="m-copa" cx="${m.x}" cy="${m.y}" r="${m.r}" vector-effect="non-scaling-stroke"/><circle class="m-tronco" cx="${m.x}" cy="${m.y}" r=".35"/>`;
-      if (m.tipo === 'casa') s += `<rect class="m-casa" x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}" vector-effect="non-scaling-stroke"/>`;
-      if (m.tipo === 'ponto') s += `<circle class="m-ponto" cx="${m.x}" cy="${m.y}" r=".25" vector-effect="non-scaling-stroke"/>`;
+  // caixa de tudo que existe (o "tamanho" do viveiro)
+  function caixa() {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const add = (x, y, r = 0) => { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); };
+    for (const r of chao) {
+      if (r.tipo === 'trilha') r.pts.forEach((p) => add(p[0], p[1], r.larg / 2));
+      else if (r.tipo === 'casa') cantosCasa(r).forEach((p) => add(...p));
+      else add(r.x, r.y, r.r || 0.5);
     }
-    chaoG.innerHTML = s;
+    for (const l of lotes) l.contorno.forEach((p) => add(...p));
+    if (x0 === Infinity) return null;
+    return { x: x0, y: y0, w: Math.max(4, x1 - x0), h: Math.max(4, y1 - y0) };
+  }
+
+  // ---------- chão ----------
+  function svgRef(r) {
+    if (r.tipo === 'arvore') return `<circle class="m-copa" cx="${r.x}" cy="${r.y}" r="${r.r}" vector-effect="non-scaling-stroke"/><circle class="m-tronco" cx="${r.x}" cy="${r.y}" r=".35"/>`;
+    if (r.tipo === 'casa') return `<polygon class="m-casa" points="${pts(cantosCasa(r))}" vector-effect="non-scaling-stroke"/>`;
+    if (r.tipo === 'trilha' && r.pts.length) {
+      return `<polyline class="m-trilha-toque" points="${pts(r.pts)}" stroke-width="${r.larg + 0.8}"/>` +
+        `<polyline class="m-trilha" points="${pts(r.pts)}" stroke-width="${r.larg}"/>` +
+        r.pts.map((p) => `<circle class="m-trilha-pt" cx="${p[0]}" cy="${p[1]}" r=".15"/>`).join('');
+    }
+    return ''; // ponto: desenhado na camada da tela (ícone sempre do mesmo tamanho)
+  }
+  function desenhaGrade() {
+    const b = caixa() || { x: -10, y: -10, w: 20, h: 20 };
+    // grade com folga de 40 m em volta: dá pra andar pra fora e colocar coisa nova
+    const x0 = Math.floor(b.x - 40), y0 = Math.floor(b.y - 40), x1 = Math.ceil(b.x + b.w + 40), y1 = Math.ceil(b.y + b.h + 40);
+    let s = '';
+    for (let x = x0; x <= x1; x++) s += `<line class="${x % 5 ? 'm-g1' : 'm-g5'}" x1="${x}" y1="${y0}" x2="${x}" y2="${y1}" vector-effect="non-scaling-stroke"/>`;
+    for (let y = y0; y <= y1; y++) s += `<line class="${y % 5 ? 'm-g1' : 'm-g5'}" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" vector-effect="non-scaling-stroke"/>`;
+    gradeG.innerHTML = s;
+  }
+  function desenhaChao() {
+    // trilhas embaixo, árvores em cima: o toque pega primeiro a coisa menor
+    const ordem = { trilha: 0, casa: 1, arvore: 2, ponto: 3 };
+    chaoG.innerHTML = chao
+      .filter((r) => r !== previa)
+      .sort((a, b) => ordem[a.tipo] - ordem[b.tipo])
+      .map((r) => `<g data-ref="${r.id}" class="m-ref${sel && sel.tipo === 'ref' && sel.id === r.id ? ' sel' : ''}">${svgRef(r)}</g>`)
+      .join('');
+    desenhaGrade();
+  }
+  function desenhaPrevia() {
+    if (!previa) { previaG.innerHTML = ''; return; }
+    const c = noMundo(...cruzTela());
+    if (previa.tipo !== 'trilha') { previa.x = c[0]; previa.y = c[1]; }
+    let s = svgRef(previa);
+    if (previa.tipo === 'trilha' && previa.pts.length) {
+      const u = previa.pts[previa.pts.length - 1];
+      s += `<line class="m-guia" x1="${u[0]}" y1="${u[1]}" x2="${c[0]}" y2="${c[1]}" vector-effect="non-scaling-stroke"/>`;
+    }
+    previaG.innerHTML = s;
   }
 
   // ---------- lotes ----------
   function desenhaLote(l) {
     let g = lotesG.querySelector(`[data-id="${l.id}"]`);
     if (!g) { g = document.createElementNS(NS, 'g'); g.dataset.id = l.id; lotesG.appendChild(g); }
-    g.setAttribute('class', `m-lote ${cfg.classe(l)}${sel === l.id ? ' sel' : ''}`);
+    g.setAttribute('class', `m-lote ${cfg.classe(l)}${sel && sel.tipo === 'lote' && sel.id === l.id ? ' sel' : ''}`);
     const G = geo(l), r = (G.d * 0.42).toFixed(3);
     let s = `<polygon class="m-borda" points="${pts(l.contorno)}" vector-effect="non-scaling-stroke"/>`;
     s += `<polygon class="m-contorno" points="${pts(l.contorno)}" vector-effect="non-scaling-stroke"/>`;
@@ -82,24 +140,50 @@ export function criarMapa(host, cfg) {
     const ids = new Set(lotes.map((l) => l.id));
     for (const k of cache.keys()) if (!ids.has(k)) cache.delete(k);
     lotes.forEach(desenhaLote);
+    desenhaGrade();
   }
 
-  // ---------- etiquetas e escala (em pixels, não crescem com o zoom) ----------
-  let raf = 0;
+  // ---------- camada da tela: nomes, ícones, etiquetas, escala ----------
+  let raf = 0, avisaVista = 0;
   function aplica() {
+    const [cx, cy] = cruzTela();
+    cruzEl.style.display = cruzBaixo >= 0 ? 'block' : 'none';
+    cruzEl.style.left = cx + 'px'; cruzEl.style.top = cy + 'px';
     mundoG.setAttribute('transform', `translate(${V.tx},${V.ty}) scale(${V.s})`);
+    desenhaPrevia();
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; desenhaUI(); });
+    clearTimeout(avisaVista);
+    avisaVista = setTimeout(() => cfg.aoMudarVista && cfg.aoMudarVista({ ...V }), 600);
   }
   function desenhaUI() {
     let s = '';
-    if (V.s >= 10) {
-      for (const m of cfg.marcos || []) {
-        const [X, Y] = m.tipo === 'casa' ? tela(m.x + m.w / 2, m.y + m.h / 2) : tela(m.x, m.y - (m.r || 0) * 0.55);
-        s += `<text class="m-nome-marco" x="${X}" y="${Y}" text-anchor="middle">${m.nome}</text>`;
+    const refs = previa && !chao.includes(previa) ? [...chao, previa] : chao;
+    for (const r of refs) {
+      const eh = r === previa;
+      const marcado = sel && sel.tipo === 'ref' && sel.id === r.id;
+      if (r.tipo === 'ponto') {
+        const [X, Y] = eh ? cruzTela() : tela(r.x, r.y);
+        s += `<g data-ref="${r.id || ''}" class="m-ponto${marcado ? ' sel' : ''}"><circle cx="${X}" cy="${Y}" r="17"/><text class="m-icone" x="${X}" y="${Y}">${(PONTOS[r.icone] || PONTOS.torneira)[0]}</text>` +
+          (r.nome && V.s >= 8 ? `<text class="m-nome-ref" x="${X}" y="${Y + 32}">${esc(r.nome)}</text>` : '') + '</g>';
+        continue;
       }
+      if (!r.nome || V.s < 8) continue;
+      let X, Y;
+      if (r.tipo === 'trilha') { if (!r.pts.length) continue; const m = r.pts[Math.floor((r.pts.length - 1) / 2)], n = r.pts[Math.min(r.pts.length - 1, Math.floor((r.pts.length - 1) / 2) + 1)]; [X, Y] = tela((m[0] + n[0]) / 2, (m[1] + n[1]) / 2); Y -= 4; }
+      else if (r.tipo === 'arvore') [X, Y] = tela(r.x, r.y - r.r * 0.55);
+      else { [X, Y] = tela(r.x, r.y); Y += 5; }
+      s += `<text class="m-nome-ref" x="${X}" y="${Y}">${esc(r.nome)}</text>`;
     }
+    if (!modoChao) s += etiquetasLotes();
+    uiG.innerHTML = s;
+    const alvo = 90 / V.s, metros = [0.5, 1, 2, 5, 10, 20, 50, 100].find((n) => n >= alvo * 0.6) || 100;
+    escalaEl.innerHTML = `${metros.toLocaleString('pt-BR')} m<i style="width:${metros * V.s}px"></i>`;
+  }
+  function etiquetasLotes() {
+    let s = '';
     const caixas = [];
-    const ordem = [...lotes].sort((a, b) => (b.id === sel) - (a.id === sel) || geo(b).vagas * geo(b).d ** 2 - geo(a).vagas * geo(a).d ** 2);
+    const ehSel = (l) => sel && sel.tipo === 'lote' && sel.id === l.id;
+    const ordem = [...lotes].sort((a, b) => ehSel(b) - ehSel(a) || geo(b).vagas * geo(b).d ** 2 - geo(a).vagas * geo(a).d ** 2);
     const nivel = V.s < 16 ? 'longe' : V.s < 40 ? 'medio' : 'perto';
     for (const l of ordem) {
       const [X, Y] = tela(...geo(l).centro);
@@ -107,30 +191,29 @@ export function criarMapa(host, cfg) {
       const w = Math.max(...linhas.map((t) => t.length)) * 8 + 16, h = linhas.length * 17 + 9;
       const b = { x: X - w / 2, y: Y - h / 2, w, h };
       if (b.x > W() || b.y > H() || b.x + w < 0 || b.y + h < 0) continue;
-      if (l.id !== sel && caixas.some((c) => b.x < c.x + c.w + 2 && c.x < b.x + b.w + 2 && b.y < c.y + c.h + 2 && c.y < b.y + b.h + 2)) continue;
+      if (!ehSel(l) && caixas.some((c) => b.x < c.x + c.w + 2 && c.x < b.x + b.w + 2 && b.y < c.y + c.h + 2 && c.y < b.y + b.h + 2)) continue;
       caixas.push(b);
-      s += `<g class="m-etiqueta${l.id === sel ? ' sel' : ''}" data-id="${l.id}" transform="translate(${b.x},${b.y})"><rect width="${w}" height="${h}" rx="6"/>` +
+      s += `<g class="m-etiqueta${ehSel(l) ? ' sel' : ''}" data-id="${l.id}" transform="translate(${b.x},${b.y})"><rect width="${w}" height="${h}" rx="6"/>` +
         linhas.map((t, i) => `<text x="8" y="${18 + i * 17}">${esc(t)}</text>`).join('') + '</g>';
     }
-    uiG.innerHTML = s;
-    const alvo = 90 / V.s, metros = [0.5, 1, 2, 5, 10, 20, 50].find((n) => n >= alvo * 0.6) || 50;
-    escalaEl.innerHTML = `${metros.toLocaleString('pt-BR')} m<i style="width:${metros * V.s}px"></i>`;
+    return s;
   }
-  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // ---------- zoom ----------
   function zoomEm(X, Y, f) {
-    const ns = Math.max(4, Math.min(600, V.s * f));
+    const ns = Math.max(3, Math.min(600, V.s * f));
     f = ns / V.s; V.tx = X - (X - V.tx) * f; V.ty = Y - (Y - V.ty) * f; V.s = ns; aplica();
   }
   function enquadrar(b) {
-    b = b || { x: 0, y: 0, w: cfg.mundo.w, h: cfg.mundo.h };
+    b = b || caixa();
+    if (!b) { V.s = 22; V.tx = W() / 2; V.ty = H() / 2; aplica(); return; }
     const topo = cfg.margemTopo || 0;
-    V.s = Math.min(W() / b.w, (H() - topo - 20) / b.h) * 0.95;
+    V.s = Math.max(3, Math.min(120, Math.min(W() / b.w, (H() - topo - 20) / b.h) * 0.9));
     V.tx = (W() - b.w * V.s) / 2 - b.x * V.s;
     V.ty = topo + (H() - topo - b.h * V.s) / 2 - b.y * V.s;
     aplica();
   }
+  function centrarNaCruz(x, y) { const [cx, cy] = cruzTela(); V.tx = cx - x * V.s; V.ty = cy - y * V.s; aplica(); }
   function voarPara(id) {
     const l = lotes.find((x) => x.id === id); if (!l) return;
     const [cx, cy] = geo(l).centro, alvo = Math.max(V.s, 90);
@@ -144,26 +227,40 @@ export function criarMapa(host, cfg) {
   }
 
   // ---------- dedos ----------
-  // 1 dedo: anda pelo mapa (ou toca num lote). 2 dedos: anda + zoom. Nunca mexe em lote no modo Ver.
+  // 1 dedo: anda pelo mapa (ou toca). 2 dedos: anda + zoom. Arrastar nunca mexe em lote nem referência.
   const dedos = new Map();
   let gesto = null;
 
-  function loteNoPonto(e) {
-    const alvo = document.elementFromPoint(e.clientX, e.clientY);
-    const g = alvo && alvo.closest && alvo.closest('[data-id]');
-    if (g && host.contains(g)) return +g.dataset.id;
-    // toque "gordo": pega o lote mais perto até 28 px
+  function oQueTocou(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const ref = el && el.closest && el.closest('[data-ref]');
+    const lote = el && el.closest && el.closest('[data-id]');
+    if (modoChao) {
+      if (ref && host.contains(ref) && ref.dataset.ref) return { tipo: 'ref', id: +ref.dataset.ref };
+      // toque "gordo" em árvore / ponto / casa: o mais perto até 28 px
+      const [X, Y] = posDedo(e);
+      let melhor = null, dist = 28;
+      for (const r of chao) {
+        if (r.tipo === 'trilha') continue;
+        const [a, b] = tela(r.x, r.y), d = Math.hypot(a - X, b - Y);
+        if (d < dist) { dist = d; melhor = r.id; }
+      }
+      return melhor ? { tipo: 'ref', id: melhor } : null;
+    }
+    if (lote && host.contains(lote)) return { tipo: 'lote', id: +lote.dataset.id };
     const [X, Y] = posDedo(e);
     let melhor = null, dist = 28;
     for (const l of lotes) {
       const [a, b] = tela(...geo(l).centro), d = Math.hypot(a - X, b - Y);
       if (d < dist) { dist = d; melhor = l.id; }
     }
-    return melhor;
+    if (melhor) return { tipo: 'lote', id: melhor };
+    if (ref && host.contains(ref) && ref.dataset.ref) return { tipo: 'ref', id: +ref.dataset.ref };
+    return null;
   }
 
   svg.addEventListener('pointerdown', (e) => {
-    svg.setPointerCapture(e.pointerId);
+    try { svg.setPointerCapture(e.pointerId); } catch { /* dedo já saiu */ }
     dedos.set(e.pointerId, posDedo(e));
     if (dedos.size === 2) {
       const [a, b] = [...dedos.values()];
@@ -172,9 +269,8 @@ export function criarMapa(host, cfg) {
     }
     if (dedos.size > 2) return;
     const [X, Y] = posDedo(e);
-    gesto = { tipo: 'toque', X, Y, tx: V.tx, ty: V.ty, id: loteNoPonto(e), andou: false };
+    gesto = { tipo: 'toque', X, Y, tx: V.tx, ty: V.ty, alvo: oQueTocou(e), andou: false };
   });
-
   svg.addEventListener('pointermove', (e) => {
     if (!dedos.has(e.pointerId)) return;
     dedos.set(e.pointerId, posDedo(e));
@@ -193,13 +289,12 @@ export function criarMapa(host, cfg) {
       if (gesto.andou) { V.tx = gesto.tx + X - gesto.X; V.ty = gesto.ty + Y - gesto.Y; aplica(); }
     }
   });
-
   function soltou(e) {
     if (!dedos.has(e.pointerId)) return;
     dedos.delete(e.pointerId);
     if (!gesto) return;
     if (gesto.tipo === 'pinca') { if (dedos.size === 0) gesto = null; return; }
-    if (gesto.tipo === 'toque' && !gesto.andou) cfg.aoTocar && cfg.aoTocar(gesto.id);
+    if (gesto.tipo === 'toque' && !gesto.andou && cfg.aoTocar) cfg.aoTocar(gesto.alvo);
     gesto = null;
   }
   svg.addEventListener('pointerup', soltou);
@@ -207,19 +302,30 @@ export function criarMapa(host, cfg) {
   svg.addEventListener('wheel', (e) => { e.preventDefault(); const [X, Y] = posDedo(e); zoomEm(X, Y, e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
   window.addEventListener('resize', aplica);
 
+  // ---------- começo ----------
   desenhaChao();
   desenhaLotes();
+  // sem vista guardada: enquadra tudo depois que a tela tiver tamanho
+  requestAnimationFrame(() => (cfg.vista ? aplica() : enquadrar()));
 
   // ---------- o que o app pode pedir ----------
   return {
     enquadrar,
     voarPara,
+    centrarNaCruz,
     setLotes(novos) { lotes = novos; desenhaLotes(); aplica(); },
-    selecionar(id) {
-      const ant = sel; sel = id;
-      for (const k of [ant, id]) { const l = lotes.find((x) => x.id === k); if (l) desenhaLote(l); }
-      aplica();
+    setChao(novo) { chao = novo; desenhaChao(); aplica(); },
+    selecionar(s) {
+      sel = s;
+      desenhaChao(); lotes.forEach(desenhaLote); aplica();
     },
+    modoChao(on) { modoChao = on; host.classList.toggle('m-modo-chao', on); aplica(); },
+    // previa: referência que segue a cruz. cruz(px): liga a cruz com `px` escondidos embaixo; cruz(-1) desliga.
+    setPrevia(r) { previa = r; desenhaChao(); aplica(); },
+    redesenhar() { desenhaChao(); aplica(); },
+    cruz(baixo) { cruzBaixo = baixo; aplica(); },
+    pontoCruz() { return noMundo(...cruzTela()); },
     info(id) { const l = lotes.find((x) => x.id === id); if (!l) return null; const G = geo(l); return { centro: G.centro, vagas: G.vagas }; },
+    temAlgo() { return !!caixa(); },
   };
 }

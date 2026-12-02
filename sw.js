@@ -1,16 +1,18 @@
 // Guarda o app no celular para abrir sem internet.
 // Toda vez que mudar algum arquivo do app, aumente a VERSAO para o celular baixar de novo.
-const VERSAO = 'viveiro-v1';
+const VERSAO = 'viveiro-v2';
 const ARQUIVOS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/app.css',
   './js/app.js',
-  './js/dados-exemplo.js',
+  './js/armazem.js',
+  './js/embalagens.js',
   './js/mapa/mapa.js',
   './js/mapa/mapa.css',
   './js/mapa/geometria.js',
+  './js/mapa/chao.js',
   './icones/icone-192.png',
   './icones/icone-512.png',
 ];

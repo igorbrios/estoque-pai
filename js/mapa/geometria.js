@@ -77,21 +77,39 @@ export function contornoInicial(cx, cy, ang, porFileira, qtd, d, forma = '') {
   return contorno;
 }
 
-// "2,4 m a leste do Jatobá velho"
-export function onde(px, py, marcos) {
-  if (!marcos.length) return '';
+// ponto mais perto de um segmento a-b
+function pertoNoSegmento(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return [a[0] + t * dx, a[1] + t * dy];
+}
+
+// "2,4 m a leste do Jatobá velho". `refs` = referências do chão (árvore, trilha, casa, ponto).
+export function onde(px, py, refs) {
   let melhor = null;
-  for (const m of marcos) {
-    const [mx, my, r] = m.tipo === 'casa'
-      ? [m.x + m.w / 2, m.y + m.h / 2, Math.max(m.w, m.h) / 2]
-      : [m.x, m.y, m.r || 0];
+  for (const m of refs || []) {
+    let mx, my, r;
+    if (m.tipo === 'trilha') {
+      if (m.pts.length < 2) continue;
+      let best = null;
+      for (let i = 1; i < m.pts.length; i++) {
+        const q = pertoNoSegmento([px, py], m.pts[i - 1], m.pts[i]), d = Math.hypot(px - q[0], py - q[1]);
+        if (!best || d < best.d) best = { d, q };
+      }
+      [mx, my] = best.q; r = m.larg / 2;
+    } else {
+      mx = m.x; my = m.y;
+      r = m.tipo === 'arvore' ? m.r : m.tipo === 'casa' ? Math.min(m.w, m.h) / 2 : 0;
+    }
     const dist = Math.hypot(px - mx, py - my) - r;
     if (!melhor || dist < melhor.dist) melhor = { m, dist, mx, my };
   }
+  if (!melhor) return 'sem referência por perto';
   const { m, dist, mx, my } = melhor;
-  if (dist < 0.4) return (m.tipo === 'arvore' ? 'embaixo do ' : 'junto ao ') + m.nome;
+  const artigo = m.tipo === 'trilha' ? 'da' : 'do';
+  if (dist < 0.4) return m.tipo === 'arvore' ? 'embaixo do ' + m.nome : m.tipo === 'trilha' ? 'na ' + m.nome : 'junto ao ' + m.nome;
   const dirs = ['a leste', 'a nordeste', 'ao norte', 'a noroeste', 'a oeste', 'a sudoeste', 'ao sul', 'a sudeste'];
   const a = Math.atan2(-(py - my), px - mx);
   const dir = dirs[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
-  return `${dist.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m ${dir} do ${m.nome}`;
+  return `${dist.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} m ${dir} ${artigo} ${m.nome}`;
 }
