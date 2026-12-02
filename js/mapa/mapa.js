@@ -7,6 +7,7 @@
 //   diametro: (lote) => metros,   // tamanho da muda vista de cima
 //   classe: (lote) => 'st-venda', // cor/estilo do lote (CSS)
 //   etiqueta: (lote, nivel) => ['linha 1', 'linha 2'],  // nivel: 'longe' | 'medio' | 'perto'
+//   soEtiquetaSelecionada: true,  // nome só no lote tocado (em cima dele, sem tapar)
 //   aoTocar: ({ tipo: 'lote' | 'ref', id } | null) => {},
 //   aoMudarVista: (vista) => {},  // pra lembrar onde você parou
 //   vista: { s, tx, ty } | null,
@@ -195,9 +196,11 @@ export function criarMapa(host, cfg) {
     const ordem = [...lotes].sort((a, b) => ehSel(b) - ehSel(a) || geo(b).vagas * geo(b).d ** 2 - geo(a).vagas * geo(a).d ** 2);
     const nivel = V.s < 16 ? 'longe' : V.s < 40 ? 'medio' : 'perto';
     for (const l of ordem) {
-      const [X, Y] = tela(...geo(l).centro);
-      const linhas = cfg.etiqueta(l, nivel);
+      if (cfg.soEtiquetaSelecionada && !ehSel(l)) continue;
+      let [X, Y] = tela(...geo(l).centro);
+      const linhas = cfg.etiqueta(l, cfg.soEtiquetaSelecionada ? 'perto' : nivel);
       const w = Math.max(...linhas.map((t) => t.length)) * 8 + 16, h = linhas.length * 17 + 9;
+      if (cfg.soEtiquetaSelecionada) Y = Math.max(h / 2 + 4, tela(0, Math.min(...l.contorno.map((p) => p[1])))[1] - h / 2 - 8); // em cima do lote
       const b = { x: X - w / 2, y: Y - h / 2, w, h };
       if (b.x > W() || b.y > H() || b.x + w < 0 || b.y + h < 0) continue;
       if (!ehSel(l) && caixas.some((c) => b.x < c.x + c.w + 2 && c.x < b.x + b.w + 2 && b.y < c.y + c.h + 2 && c.y < b.y + b.h + 2)) continue;

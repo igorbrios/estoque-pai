@@ -54,6 +54,7 @@ export function criarTelas(ctx) {
           ${l.cientifico ? `<div class="cientifico">${esc(l.cientifico)}</div>` : ''}</div>
         <button class="f-fechar" data-a="fechar" aria-label="Fechar">✕</button>
       </div>
+      ${l.contorno ? '<button class="btn verde grande-acao" data-a="mudar">📍 Mudar de lugar</button>' : '<button class="btn verde grande-acao" data-a="colocar">📍 Colocar no mapa</button>'}
       <div class="chips">${Object.entries(SITUACAO).map(([k, s]) => `<button class="chip${l.situacao === k ? ' on' : ''}" data-s="${k}">${s.ic} ${s.tx}</button>`).join('')}</div>
       <div class="f-grade">
         <div><small>Embalagem</small><b>${esc(textoEmbalagem(l))}</b></div>
@@ -66,7 +67,7 @@ export function criarTelas(ctx) {
       <div class="acoes">
         <button class="btn pri" data-a="corrigir">✏️ Corrigir</button>
         ${l.conferir && l.conferir.length ? '<button class="btn" data-a="conferido">✓ Conferido</button>' : ''}
-        ${l.contorno ? '<button class="btn verde" data-a="mudar">📍 Mudar de lugar</button><button class="btn" data-a="tirar">📦 Tirar do mapa</button>' : '<button class="btn verde" data-a="colocar">📍 Colocar no mapa</button>'}
+        ${l.contorno ? '<button class="btn" data-a="tirar">📦 Tirar do mapa</button>' : ''}
       </div>`);
     folha.onclick = (e) => {
       const s = e.target.closest('[data-s]');

@@ -7,7 +7,7 @@ import { criarTelas } from './telas.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v7'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v9'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -33,8 +33,9 @@ const mapa = criarMapa($('mapa'), {
   margemTopo: 60,
   diametro,
   classe: (l) => (aMedir(l) ? 'medir' : 'st-' + (l.situacao || 'venda')),
+  soEtiquetaSelecionada: true, // o nome só aparece no lote tocado
   etiqueta: (l, nivel) => {
-    const nome = `${l.codigo} ${nivel === 'perto' ? l.especie : curto(l.especie)}`;
+    const nome = nivel === 'perto' ? l.especie : curto(l.especie);
     if (nivel === 'longe') return [`${l.codigo} ${aMedir(l) ? '⚠' : l.qtd}`];
     const conf = l.conferir && l.conferir.length ? ' ⚠' : '';
     return [nome + conf, aMedir(l) ? '⚠ a medir' : `${(SITUACAO[l.situacao] || SITUACAO.venda).ic} ${l.qtd} · ${textoEmbalagemCurto(l)}`];
@@ -94,14 +95,14 @@ function setModo(m, titulo, sub) {
   resumo();
   const nav = $('nav');
   if (m === 'chao') {
+    nav.style.display = '';
     nav.className = 'modos ferramentas';
     nav.innerHTML = Object.entries(TIPOS_REF).map(([k, [ic, tx]]) => `<button data-t="${k}"><span>${ic}</span>＋ ${tx}</button>`).join('');
     nav.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => editor.novo(b.dataset.t)));
     editor.atualizaAviso();
   } else {
-    nav.className = 'modos';
-    nav.innerHTML = `<button class="on" data-m="ver"><span>👁</span>Ver</button><button disabled><span>✋</span>Mover</button><button disabled><span>✏️</span>Formato</button><button disabled><span>🔍</span>Buscar</button>`;
-    nav.querySelector('[data-m="ver"]').onclick = () => { if (modo === 'colocar') telas.terminar(); };
+    nav.style.display = 'none'; // sem rodapé: mais mapa na tela
+    nav.innerHTML = '';
     if (m === 'colocar') $('aviso').innerHTML = '<b>NO OLHO</b> · Arraste o <b>mapa</b> até a cruz ficar no meio do lote. Depois toque <b>✓ Colocar aqui</b>.';
     else avisoVer();
   }
@@ -248,7 +249,7 @@ function toast(t) {
   el.textContent = t;
   el.classList.add('on');
   clearTimeout(tToast);
-  tToast = setTimeout(() => el.classList.remove('on'), 3200);
+  tToast = setTimeout(() => el.classList.remove('on'), t.length > 80 ? 9000 : 3200);
 }
 
 // ---------- primeira vez neste aparelho: a planilha entra sozinha, já alinhada no mapa ----------

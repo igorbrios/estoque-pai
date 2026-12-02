@@ -177,11 +177,14 @@ export async function criarNuvem(ctx) {
     if (u) escutar();
   });
 
+  const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   function traduz(e) {
     const c = (e && e.code) || '';
     if (c.includes('permission-denied')) return 'Essa conta não tem permissão de gravar.';
     if (c.includes('popup-blocked')) return 'O celular bloqueou a janela do Google. Tente de novo.';
-    if (c.includes('popup-closed') || c.includes('cancelled-popup')) return '';
+    if (c.includes('popup-closed') || c.includes('cancelled-popup')) return instalado()
+      ? 'A janela do Google fechou. No app instalado isso acontece: abra igorbrios.github.io/estoque-pai no Chrome e entre por lá uma vez.'
+      : 'A janela do Google fechou antes de terminar. Tente de novo.';
     if (c.includes('network')) return 'Sem internet agora.';
     return 'Erro na nuvem: ' + (c || (e && e.message) || 'desconhecido');
   }
@@ -191,6 +194,7 @@ export async function criarNuvem(ctx) {
     salvouLotes() { marcarLotes(); guardarMarcas(); subir(); },
     salvouChao() { marcarChao(); guardarMarcas(); subir(); },
     async entrar() {
+      estado.erro = ''; avisa();
       try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); } catch (e) { estado.erro = traduz(e); avisa(); }
     },
     async sair() { await A.signOut(auth); },
