@@ -1,0 +1,261 @@
+// Telas dos LOTES: ficha, bandeja, colocar no olho, lote novo / corrigir.
+// Todas usam a mesma folha de baixo (#folha). O app passa um "ctx" com o que elas precisam.
+//
+// ctx = { mapa, chao, lotes(), salvar(), atualizarMapa(), toast(t), entrar(modo, texto) , sair() , folha }
+import { onde, area } from './mapa/geometria.js';
+import {
+  SITUACAO, EMBALAGENS_COMUNS, aMedir, textoEmbalagem, textoAltura, contornoEm, centroDe,
+  colsPadrao, proximoCodigo, proximoId,
+} from './lotes.js';
+
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const num = (n, c = 1) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: c });
+const paraNumero = (t) => { const n = parseFloat(String(t ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+export function ordemBandeja(a, b) {
+  const lado = (l) => (l.lado === 'esquerda' ? 0 : l.lado === 'direita' ? 1 : 2);
+  return lado(a) - lado(b) || String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true });
+}
+const resumoLote = (l) => (aMedir(l) ? '<b class="vermelho">⚠ a medir</b>' : `${l.qtd} · ${textoEmbalagem(l)} · ${textoAltura(l)}`);
+
+export function criarTelas(ctx) {
+  const folha = ctx.folha;
+  const lote = (id) => ctx.lotes().find((l) => l.id === id);
+  const abrir = (html, alta = false) => {
+    folha.className = 'folha on' + (alta ? ' alta' : '');
+    folha.innerHTML = html;
+    folha.scrollTop = 0;
+  };
+  function fechar() {
+    folha.className = 'folha';
+    folha.onclick = null;
+    ctx.mapa.selecionar(null);
+  }
+
+  // ---------- FICHA ----------
+  function ficha(id) {
+    const l = lote(id);
+    if (!l) return;
+    ctx.mapa.selecionar({ tipo: 'lote', id });
+    const medir = aMedir(l);
+    const info = l.contorno ? ctx.mapa.info(id) : null;
+    const [cx, cy] = l.contorno ? centroDe(l) : [0, 0];
+    let alerta = '';
+    if (l.conferir && l.conferir.length) alerta = `<div class="conf">⚠ <b>Conferir ${esc(l.conferir.join(', '))}</b>${l.obs ? ': ' + esc(l.obs) : ''}</div>`;
+    else if (l.obs) alerta = `<div class="obs">📝 ${esc(l.obs)}</div>`;
+    const espaco = !l.contorno ? '<div class="obs">📦 Ainda sem lugar no mapa</div>'
+      : medir ? `<div class="aviso-medir">⚠ A medir · contorno de ${num(l.larg || 1)} × ${num(l.comp || 1)} m. Conte as mudas e complete em ✏️ Corrigir.</div>`
+      : `<div class="f-espaco">Ocupa ${num(area(l.contorno))} m² · cabem ${info.vagas} · sobram ${Math.max(0, info.vagas - l.qtd)} lugares</div>`;
+    abrir(`
+      <div class="alca"></div>
+      <div class="f-topo">
+        <div class="f-tit"><span class="cod">${esc(l.codigo)}</span><h2 style="display:inline">${esc(l.especie)}</h2>
+          ${l.cientifico ? `<div class="cientifico">${esc(l.cientifico)}</div>` : ''}</div>
+        <button class="f-fechar" data-a="fechar" aria-label="Fechar">✕</button>
+      </div>
+      <div class="chips">${Object.entries(SITUACAO).map(([k, s]) => `<button class="chip${l.situacao === k ? ' on' : ''}" data-s="${k}">${s.ic} ${s.tx}</button>`).join('')}</div>
+      <div class="f-grade">
+        <div><small>Embalagem</small><b>${esc(textoEmbalagem(l))}</b></div>
+        <div><small>Altura</small><b>${esc(textoAltura(l))}</b></div>
+        <div><small>Quantidade</small><b>${l.qtd ?? '<span class="vermelho">⚠ ?</span>'}</b></div>
+      </div>
+      ${alerta}
+      ${l.contorno ? `<div class="f-onde">📍 ${esc(onde(cx, cy, ctx.chao))}</div>` : ''}
+      ${espaco}
+      <div class="acoes">
+        <button class="btn pri" data-a="corrigir">✏️ Corrigir</button>
+        ${l.conferir && l.conferir.length ? '<button class="btn" data-a="conferido">✓ Conferido</button>' : ''}
+        ${l.contorno ? '<button class="btn" data-a="tirar">📦 Tirar do mapa</button>' : '<button class="btn verde" data-a="colocar">📍 Colocar no mapa</button>'}
+      </div>`);
+    folha.onclick = (e) => {
+      const s = e.target.closest('[data-s]');
+      if (s) { l.situacao = s.dataset.s; ctx.salvar(); ctx.atualizarMapa(); ficha(id); return; }
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'fechar') fechar();
+      if (a === 'corrigir') formulario(id);
+      if (a === 'conferido') { l.conferir = []; ctx.salvar(); ctx.toast(`✓ ${l.codigo} conferido`); ficha(id); }
+      if (a === 'colocar') colocar(id, { sozinho: true });
+      if (a === 'tirar' && confirm(`Tirar ${l.codigo} ${l.especie} do mapa?\nEle volta pra bandeja 📦 (não apaga nada).`)) {
+        l.contorno = null; ctx.salvar(); ctx.atualizarMapa(); fechar(); ctx.toast(`📦 ${l.codigo} voltou pra bandeja`);
+      }
+    };
+  }
+
+  // ---------- BANDEJA ----------
+  let busca = '';
+  function bandeja() {
+    ctx.mapa.selecionar(null);
+    const semLugar = ctx.lotes().filter((l) => !l.contorno).sort(ordemBandeja);
+    abrir(`
+      <div class="f-topo"><div class="f-tit"><h2>📦 Sem lugar (${semLugar.length})</h2><div class="cientifico">Escolha o lote que está na sua frente</div></div>
+        <button class="f-fechar" data-a="fechar" aria-label="Fechar">✕</button></div>
+      ${semLugar.length ? `<input id="bBusca" placeholder="🔎 buscar: ipê, E14, 7 L…" value="${esc(busca)}" autocomplete="off">` : ''}
+      <div id="bLista"></div>`, true);
+    const desenhaLista = () => {
+      const t = norm(busca).split(/\s+/).filter(Boolean);
+      const achados = semLugar.filter((l) => {
+        const alvo = norm(`${l.codigo} ${l.especie} ${l.cientifico} ${textoEmbalagem(l)} ${aMedir(l) ? 'a medir' : ''}`);
+        return t.every((p) => alvo.includes(p));
+      });
+      let grupo = null, h = '';
+      for (const l of achados) {
+        const g = l.lado === 'esquerda' ? 'ESQUERDA' : l.lado === 'direita' ? 'DIREITA' : 'OUTROS';
+        if (g !== grupo) { h += `<div class="grupo">${g}</div>`; grupo = g; }
+        h += `<div class="linha"><div class="t"><span class="cod">${esc(l.codigo)}</span><b>${esc(l.especie)}</b>
+          <small>${resumoLote(l)}${l.conferir && l.conferir.length ? ' · <span class="laranja">⚠ conferir</span>' : ''}</small></div>
+          <button class="btn mini" data-c="${l.id}">📍 Colocar</button></div>`;
+      }
+      if (!semLugar.length) h = '<div class="vazio">🎉 Todos os lotes estão no mapa.<br>Para trazer mais, use ☰ → Importar planilha ou ＋ Lote.</div>';
+      else if (!achados.length) h = '<div class="vazio">Nada encontrado.</div>';
+      folha.querySelector('#bLista').innerHTML = h;
+    };
+    desenhaLista();
+    const inp = folha.querySelector('#bBusca');
+    if (inp) inp.oninput = (e) => { busca = e.target.value; desenhaLista(); };
+    folha.onclick = (e) => {
+      const c = e.target.closest('[data-c]');
+      if (c) { colocar(+c.dataset.c); return; }
+      if (e.target.closest('[data-a="fechar"]')) fechar();
+    };
+  }
+
+  // ---------- COLOCAR NO OLHO ----------
+  // sozinho: true = só este lote (não puxa o próximo da bandeja)
+  function colocar(id, { sozinho = false } = {}) {
+    const l = lote(id);
+    if (!l) return;
+    const medir = aMedir(l);
+    if (!l.cols) l.cols = colsPadrao(l.qtd);
+    l.ang = l.ang || 0;
+    const faltam = ctx.lotes().filter((x) => !x.contorno && x.id !== id).length;
+    ctx.entrar('colocar', `📍 Colocando ${l.codigo}`, `${faltam} ainda sem lugar`);
+    ctx.mapa.selecionar(null);
+    ctx.mapa.setPreviaLote((x, y) => ({ ...l, contorno: contornoEm(l, x, y) }));
+    const valor = (k) => (k === 'ang' ? `${l.ang}°` : k === 'cols' ? `${Math.min(l.cols, l.qtd)}` : `${num(l[k] || 1)} m`);
+    const passo = (rot, k) => `<div><label>${rot}</label><div class="passo"><button data-p="${k}" data-d="-1">−</button><b id="v_${k}">${valor(k)}</b><button data-p="${k}" data-d="1">＋</button></div></div>`;
+    abrir(`
+      <div class="f-topo"><div class="f-tit"><span class="cod">${esc(l.codigo)}</span><b class="grande">${esc(l.especie)}</b>
+        <div class="cientifico">${medir ? '<b class="vermelho">⚠ a medir</b> · estique o contorno no olho' : `${l.qtd} mudas · ${esc(textoEmbalagem(l))}`}</div></div>
+        <button class="f-fechar" data-a="sair" aria-label="Parar de colocar">✕</button></div>
+      <div class="duas">${medir ? passo('Largura', 'larg') + passo('Comprimento', 'comp') : passo('Mudas por fileira', 'cols')}${passo('Girar', 'ang')}</div>
+      <div class="acoes">${sozinho ? '<button class="btn" data-a="sair">Cancelar</button>' : '<button class="btn" data-a="pular">⏭ Pular</button>'}
+        <button class="btn verde" data-a="ok">✓ Colocar aqui</button></div>`);
+    ctx.mapa.cruz(folha.offsetHeight);
+    // se já tinha lugar, a cruz começa em cima dele
+    if (l.contorno) ctx.mapa.centrarNaCruz(...centroDe(l));
+
+    folha.onclick = (e) => {
+      const p = e.target.closest('[data-p]');
+      if (p) {
+        const k = p.dataset.p, d = +p.dataset.d;
+        if (k === 'ang') l.ang = (((l.ang + d * 15) % 360) + 360) % 360;
+        if (k === 'cols') l.cols = Math.max(1, Math.min(l.qtd, Math.min(l.cols, l.qtd) + d));
+        if (k === 'larg' || k === 'comp') l[k] = Math.max(0.5, Math.min(30, (l[k] || 1) + d * 0.5));
+        folha.querySelector('#v_' + k).textContent = valor(k);
+        ctx.mapa.setPreviaLote((x, y) => ({ ...l, contorno: contornoEm(l, x, y) }));
+        return;
+      }
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'ok') {
+        const [x, y] = ctx.mapa.pontoCruz();
+        l.contorno = contornoEm(l, x, y);
+        ctx.salvar(); ctx.atualizarMapa();
+        ctx.toast(`✓ ${l.codigo} ${l.especie} colocado`);
+        proximo(id, sozinho);
+      }
+      if (a === 'pular') proximo(id, false, true);
+      if (a === 'sair') { ctx.salvar(); terminar(); }
+    };
+  }
+  function proximo(id, sozinho, pulou = false) {
+    if (sozinho) { terminar(); return; }
+    const fila = ctx.lotes().filter((l) => !l.contorno || l.id === id).sort(ordemBandeja);
+    const i = fila.findIndex((l) => l.id === id);
+    const seguinte = fila.slice(i + 1).find((l) => !l.contorno) || fila.slice(0, i).find((l) => !l.contorno);
+    if (seguinte) { colocar(seguinte.id); return; }
+    terminar();
+    const restam = ctx.lotes().filter((l) => !l.contorno).length;
+    ctx.toast(restam ? `📦 ${restam} ${restam > 1 ? 'lotes continuam' : 'lote continua'} na bandeja` : '🎉 Todos os lotes estão no mapa');
+  }
+  function terminar() {
+    ctx.mapa.setPreviaLote(null);
+    ctx.mapa.cruz(-1);
+    fechar();
+    ctx.sair();
+  }
+
+  // ---------- LOTE NOVO / CORRIGIR ----------
+  function formulario(id = null) {
+    const l = id ? lote(id) : null;
+    const especies = [...new Set(ctx.lotes().map((x) => x.especie))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const embs = [...new Set([...EMBALAGENS_COMUNS, ...ctx.lotes().flatMap((x) => x.embalagens || [])])].sort((a, b) => a - b);
+    const marcadas = new Set(l ? l.embalagens : []);
+    let situacao = l ? l.situacao : 'venda';
+    const codigo = l ? l.codigo : proximoCodigo(ctx.lotes());
+    abrir(`
+      <div class="f-topo"><div class="f-tit"><h2>${l ? '✏️ Corrigir' : '＋ Lote novo'} <span class="cod">${esc(codigo)}</span></h2></div>
+        <button class="f-fechar" data-a="fechar" aria-label="Fechar">✕</button></div>
+      <label>Espécie</label><input id="fEsp" list="fEspL" value="${esc(l ? l.especie : '')}" placeholder="ex.: Ipê amarelo" autocomplete="off">
+      <datalist id="fEspL">${especies.map((e) => `<option value="${esc(e)}">`).join('')}</datalist>
+      <label>Nome científico <small>(se souber)</small></label><input id="fCie" value="${esc(l ? l.cientifico : '')}" autocomplete="off">
+      <label>Embalagem (L) · pode marcar mais de uma</label>
+      <div class="chips" id="fEmb">${embs.map((e) => `<button class="chip${marcadas.has(e) ? ' on' : ''}" data-e="${e}">${num(e)}</button>`).join('')}
+        <input id="fOutra" class="outra" inputmode="decimal" placeholder="outra"></div>
+      <div class="duas">
+        <div><label>Altura de (m)</label><input id="fAmin" inputmode="decimal" value="${l && l.altMin != null ? num(l.altMin) : ''}" placeholder="0,8"></div>
+        <div><label>até (m)</label><input id="fAmax" inputmode="decimal" value="${l && l.altMax != null ? num(l.altMax) : ''}" placeholder="1,2"></div>
+      </div>
+      <label>Quantidade</label><input id="fQtd" inputmode="numeric" value="${l && l.qtd ? l.qtd : ''}" placeholder="vazio = ⚠ a medir">
+      <label>Situação</label>
+      <div class="chips" id="fSit">${Object.entries(SITUACAO).map(([k, s]) => `<button class="chip${situacao === k ? ' on' : ''}" data-s="${k}">${s.ic} ${s.tx}</button>`).join('')}</div>
+      <label>Observação</label><input id="fObs" value="${esc(l ? l.obs : '')}" autocomplete="off">
+      <div class="acoes">
+        ${l ? '<button class="btn" data-a="fechar">Cancelar</button><button class="btn verde" data-a="salvar">✓ Salvar</button><button class="btn perigo full" data-a="apagar">🗑 Apagar lote de vez</button>'
+        : '<button class="btn" data-a="bandeja">📦 Só guardar</button><button class="btn verde" data-a="colocar">📍 Colocar no mapa</button>'}
+      </div>`, true);
+
+    folha.onclick = (e) => {
+      const emb = e.target.closest('[data-e]');
+      if (emb) { const v = +emb.dataset.e; marcadas.has(v) ? marcadas.delete(v) : marcadas.add(v); emb.classList.toggle('on'); return; }
+      const s = e.target.closest('[data-s]');
+      if (s) { situacao = s.dataset.s; folha.querySelectorAll('[data-s]').forEach((b) => b.classList.toggle('on', b === s)); return; }
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (!a) return;
+      if (a === 'fechar') { l ? ficha(l.id) : fechar(); return; }
+      if (a === 'apagar') {
+        if (confirm(`Apagar ${l.codigo} ${l.especie} de vez?\nIsso não tem volta (a não ser por um backup).`)) {
+          ctx.lotes().splice(ctx.lotes().indexOf(l), 1); ctx.salvar(); ctx.atualizarMapa(); fechar(); ctx.toast(`🗑 ${l.codigo} apagado`);
+        }
+        return;
+      }
+      // salvar / colocar / bandeja: lê o formulário
+      const v = (k) => folha.querySelector('#' + k).value.trim();
+      const especie = v('fEsp');
+      if (!especie) { ctx.toast('Escreva a espécie'); folha.querySelector('#fEsp').focus(); return; }
+      const outra = paraNumero(v('fOutra'));
+      if (outra && outra > 0) marcadas.add(outra);
+      const qtd = parseInt(v('fQtd'), 10);
+      const dados = {
+        especie, cientifico: v('fCie'), embalagens: [...marcadas].sort((a2, b2) => a2 - b2),
+        altMin: paraNumero(v('fAmin')), altMax: paraNumero(v('fAmax')),
+        qtd: qtd > 0 ? qtd : null, situacao, obs: v('fObs'),
+      };
+      if (dados.altMin != null && dados.altMax == null) dados.altMax = dados.altMin;
+      if (l) {
+        const mudouTamanho = l.qtd !== dados.qtd || String(l.embalagens) !== String(dados.embalagens);
+        Object.assign(l, dados);
+        if (mudouTamanho) l.cols = colsPadrao(l.qtd);
+        if (l.contorno && mudouTamanho) l.contorno = contornoEm(l, ...centroDe(l)); // refaz em fileiras no mesmo lugar
+        ctx.salvar(); ctx.atualizarMapa(); ctx.toast(`✓ ${l.codigo} salvo`); ficha(l.id);
+        return;
+      }
+      const novo = { id: proximoId(ctx.lotes()), codigo, lado: '', conferir: [], origem: '', contorno: null, ang: 0, cols: colsPadrao(dados.qtd), larg: 1, comp: 1, ...dados };
+      ctx.lotes().push(novo); ctx.salvar(); ctx.atualizarMapa();
+      if (a === 'colocar') colocar(novo.id, { sozinho: true });
+      else { fechar(); ctx.toast(`📦 ${codigo} guardado na bandeja`); }
+    };
+  }
+
+  return { ficha, bandeja, colocar, formulario, fechar, terminar };
+}

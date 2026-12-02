@@ -24,6 +24,7 @@
 .m-previa .m-copa, .m-previa .m-casa { stroke: #e00; stroke-width: 3; stroke-dasharray: 5 4; }
 .m-previa .m-trilha { stroke: #e0b060; }
 .m-guia { stroke: #e00; stroke-width: 2; stroke-dasharray: 6 5; }
+.m-previa .m-lote .m-contorno-previa { stroke: #e00; stroke-width: 3; stroke-dasharray: 6 4; }
 .m-cruz { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; pointer-events: none; display: none; }
 .m-cruz::before, .m-cruz::after { content: ''; position: absolute; background: #e00; box-shadow: 0 0 0 2px #fff; }
 .m-cruz::before { left: 30px; top: 0; width: 4px; height: 64px; }

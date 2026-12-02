@@ -17,7 +17,7 @@ header button.quad { font-size: 22px; padding: 0; }
 #mapa { position: absolute; inset: 0; }
 .aviso { position: absolute; top: 8px; left: 8px; right: 8px; background: rgba(17,17,17,.92); color: #fff; padding: 8px 12px; border-radius: 10px; font-size: 14px; line-height: 1.3; pointer-events: none; }
 .aviso b { color: #ffd400; }
-.toast { position: absolute; left: 10px; right: 10px; top: 72px; background: #111; color: #fff; border-radius: 12px; min-height: 52px; display: none; align-items: center; padding: 8px 14px; font-size: 15px; z-index: 6; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.toast { position: absolute; left: 10px; right: 10px; top: 6px; background: #111; color: #fff; border-radius: 12px; min-height: 52px; display: none; align-items: center; padding: 8px 14px; font-size: 15px; z-index: 6; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
 .toast.on { display: flex; }
 
 nav.modos { height: 76px; flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border-top: 2px solid #111; }
@@ -69,3 +69,60 @@ nav.ferramentas button:active { background: #ffd400; }
 .icones button { height: 62px; border-radius: 12px; border: 2px solid #ccc; background: #fff; font-size: 24px; color: #111; }
 .icones button small { display: block; font-size: 11px; font-weight: 800; }
 .icones button.on { border-color: #111; background: #ffd400; }
+
+/* ---------- Fase 3: lotes ---------- */
+.modo-colocar header { background: #ffd400; color: #111; }
+.modo-colocar header small { color: #333; }
+.modo-colocar header #bChao, .modo-colocar header #bMenu { display: none; }
+header button.on { background: #ffd400; color: #111; }
+
+/* lote a medir: contorno vermelho tracejado, sem bolinhas */
+.medir .m-contorno { fill: #e00; fill-opacity: .06; stroke: #e00; stroke-width: 2.5; stroke-dasharray: 7 5; }
+.medir .m-muda { display: none; }
+.m-etiqueta.medir rect { stroke: #e00; fill: #fff0f0; }
+.m-etiqueta.medir text { fill: #b00020; }
+
+/* menu ☰ */
+.menu { position: absolute; top: 6px; right: 8px; width: 290px; max-width: calc(100% - 16px); background: #fff; border: 2px solid #111; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.35); z-index: 7; display: none; overflow: hidden; }
+.menu.on { display: block; }
+.menu button { display: block; width: 100%; min-height: 64px; text-align: left; border: 0; border-bottom: 1px solid #ddd; background: #fff; font-size: 17px; font-weight: 800; padding: 8px 14px; color: #111; }
+.menu button:last-child { border-bottom: 0; }
+.menu button:active { background: #ffd400; }
+.menu small { display: block; font-size: 13px; font-weight: 500; color: #555; margin-top: 2px; }
+
+/* bandeja e lote novo, flutuando sobre o mapa */
+.pilula, .fab { position: absolute; bottom: 12px; height: 56px; border-radius: 28px; border: 2px solid #111; font-size: 17px; font-weight: 800; padding: 0 18px; z-index: 4; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+.pilula { left: 10px; background: #ffd400; color: #111; }
+.fab { right: 10px; background: #1b5e20; border-color: #1b5e20; color: #fff; }
+#area.com-botoes .m-escala { bottom: 80px; }
+
+/* folha alta (bandeja, formulário) */
+.folha.alta { max-height: 88%; }
+.cod { display: inline-block; background: #111; color: #fff; font-weight: 800; font-size: 14px; padding: 2px 7px; border-radius: 6px; margin-right: 6px; vertical-align: 2px; }
+.cientifico { font-style: italic; color: #555; font-size: 14px; margin-top: 2px; }
+.grande { font-size: 20px; }
+.vermelho { color: #b00020; }
+.laranja { color: #b35a00; font-weight: 800; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.chip { min-height: 48px; min-width: 56px; border-radius: 24px; border: 2px solid #bbb; background: #fff; font-size: 16px; font-weight: 800; padding: 0 14px; color: #111; }
+.chip.on { border-color: #111; background: #ffd400; }
+.folha input.outra { width: 90px; height: 48px; border-radius: 24px; font-size: 16px; }
+.conf { background: #fff0dc; border-left: 5px solid #e07a00; padding: 10px; border-radius: 6px; font-size: 15px; margin-bottom: 6px; }
+.obs { background: #f3f3f3; padding: 10px; border-radius: 6px; font-size: 15px; margin: 6px 0; }
+.aviso-medir { background: #ffecec; border-left: 5px solid #e00; padding: 10px; border-radius: 6px; font-size: 15px; }
+.btn.pri { background: #111; color: #fff; }
+.btn.mini { min-height: 48px; font-size: 15px; flex: none; }
+.grupo { font-size: 13px; font-weight: 800; color: #555; letter-spacing: .08em; margin: 14px 0 4px; }
+.linha { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+.linha .t { flex: 1; min-width: 0; }
+.linha .t small { display: block; font-size: 14px; color: #444; margin-top: 2px; }
+.vazio { text-align: center; color: #555; padding: 24px 8px; font-size: 15px; line-height: 1.4; }
+.resumo-imp { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0; }
+.resumo-imp div { border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+.resumo-imp b { display: block; font-size: 24px; }
+.verde-claro { background: #e4f5e7; } .vermelho-claro { background: #ffecec; } .laranja-claro { background: #fff0dc; } .cinza { background: #f3f3f3; }
+/* colocando: folha mais enxuta, pra sobrar mapa em cima */
+.modo-colocar .folha { max-height: 72%; padding-top: 10px; }
+.modo-colocar .folha label { margin: 6px 0 2px; }
+.modo-colocar .passo button, .modo-colocar .acoes .btn { min-height: 48px; }
+.modo-colocar .acoes { margin-top: 8px; }

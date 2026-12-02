@@ -16,13 +16,25 @@ App de celular (PWA) que funciona sem internet. O coração dele é o **mapa do 
 - Tudo fica guardado **no celular** (IndexedDB), inclusive onde você parou no mapa.
 - O mapa não tem borda e os lotes de exemplo saíram.
 
+## Fase 3 — Seus lotes no mapa ✅
+- **☰ → Importar planilha** (.csv). Mostra um resumo antes. Importar de novo **atualiza pelo código** e não duplica.
+- Os lotes sem lugar vão para a **📦 bandeja**. Escolha um, use a cruz vermelha **no olho** e toque **✓ Colocar aqui**. O app já passa para o próximo.
+- Um lote sem quantidade aparece como **⚠ a medir**: contorno vermelho tracejado, com largura e comprimento no olho.
+- A **ficha** tem a situação (✓ À venda / ⟳ Crescendo / ● Reservado), o ⚠ conferir, ✏️ Corrigir, ✓ Conferido e 📦 Tirar do mapa.
+- **＋ Lote** cadastra um lote novo, com código N01, N02… e mais de uma embalagem se precisar.
+- **☰ → Salvar backup** gera um arquivo .json para mandar no WhatsApp/Drive. **Restaurar backup** volta tudo.
+- A planilha e os backups **não vão para o GitHub**. Ficam só com você.
+
 ## Pastas
 | Pasta | O que tem |
 |---|---|
 | `js/mapa/` | **A peça do mapa** (`mapa.js` desenha e entende os dedos, `chao.js` edita o chão). Ela não sabe nada de estoque e depois é copiada pra Energisa |
-| `js/app.js` | O app do estoque (modos, ficha do lote, cores, textos) |
+| `js/app.js` | O app do estoque: modos, menu ☰, importar, cores e textos |
+| `js/telas.js` | Ficha, bandeja, colocar no olho, lote novo/corrigir |
+| `js/lotes.js` | Como é um lote, a leitura da planilha, embalagem → tamanho no mapa |
+| `js/csv.js` | Lê arquivo .csv (com `;` ou `,`) |
+| `js/backup.js` | Salvar e restaurar backup |
 | `js/armazem.js` | Guarda e lê os dados no celular |
-| `js/embalagens.js` | Litros → tamanho do pote no mapa |
 | `sw.js` | Guarda o app no celular pra abrir sem internet |
 
 ## Testar no PC
@@ -32,4 +44,4 @@ py -m http.server 8766
 Depois abra http://localhost:8766 no Chrome (F12 → ícone de celular para ver em tamanho de celular).
 
 ## Atualizou algum arquivo?
-Aumente `VERSAO` em `sw.js` (ex.: `viveiro-v2`). Senão o celular continua com a versão antiga guardada.
+Aumente `VERSAO` em `sw.js` (ex.: `viveiro-v3` → `viveiro-v4`). Senão o celular continua com a versão antiga guardada.

@@ -45,6 +45,7 @@ export function criarMapa(host, cfg) {
   let chao = cfg.chao || [];
   let sel = null;          // { tipo, id }
   let previa = null;       // referência sendo posicionada (segue a cruz)
+  let previaLote = null;   // (x, y) => lote com contorno: lote sendo colocado (segue a cruz)
   let cruzBaixo = -1;      // -1 = cruz desligada; senão px escondidos embaixo (painel)
   let modoChao = false;
   const V = cfg.vista ? { ...cfg.vista } : { s: 22, tx: 0, ty: 0 }; // s = pixels por metro
@@ -62,7 +63,7 @@ export function criarMapa(host, cfg) {
     const chave = JSON.stringify([l.contorno, l.ang, l.qtd, d]);
     let c = cache.get(l.id);
     if (!c || c.chave !== chave) {
-      c = { chave, ...preencher(l.contorno, l.ang || 0, d, l.qtd), d, centro: centroide(l.contorno) };
+      c = { chave, ...preencher(l.contorno, l.ang || 0, d, l.qtd || 0), d, centro: centroide(l.contorno) };
       cache.set(l.id, c);
     }
     return c;
@@ -113,6 +114,14 @@ export function criarMapa(host, cfg) {
     desenhaGrade();
   }
   function desenhaPrevia() {
+    if (previaLote) {
+      const c = noMundo(...cruzTela()), l = previaLote(c[0], c[1]);
+      const d = cfg.diametro(l), r = (d * 0.42).toFixed(3);
+      const { potes } = preencher(l.contorno, l.ang || 0, d, l.qtd || 0);
+      previaG.innerHTML = `<g class="m-lote ${cfg.classe(l)}"><polygon class="m-contorno m-contorno-previa" points="${pts(l.contorno)}" vector-effect="non-scaling-stroke"/>` +
+        potes.map((p) => `<circle class="m-muda" cx="${p[0].toFixed(3)}" cy="${p[1].toFixed(3)}" r="${r}"/>`).join('') + '</g>';
+      return;
+    }
     if (!previa) { previaG.innerHTML = ''; return; }
     const c = noMundo(...cruzTela());
     if (previa.tipo !== 'trilha') { previa.x = c[0]; previa.y = c[1]; }
@@ -193,7 +202,7 @@ export function criarMapa(host, cfg) {
       if (b.x > W() || b.y > H() || b.x + w < 0 || b.y + h < 0) continue;
       if (!ehSel(l) && caixas.some((c) => b.x < c.x + c.w + 2 && c.x < b.x + b.w + 2 && b.y < c.y + c.h + 2 && c.y < b.y + b.h + 2)) continue;
       caixas.push(b);
-      s += `<g class="m-etiqueta${ehSel(l) ? ' sel' : ''}" data-id="${l.id}" transform="translate(${b.x},${b.y})"><rect width="${w}" height="${h}" rx="6"/>` +
+      s += `<g class="m-etiqueta ${cfg.classe(l)}${ehSel(l) ? ' sel' : ''}" data-id="${l.id}" transform="translate(${b.x},${b.y})"><rect width="${w}" height="${h}" rx="6"/>` +
         linhas.map((t, i) => `<text x="8" y="${18 + i * 17}">${esc(t)}</text>`).join('') + '</g>';
     }
     return s;
@@ -322,6 +331,7 @@ export function criarMapa(host, cfg) {
     modoChao(on) { modoChao = on; host.classList.toggle('m-modo-chao', on); aplica(); },
     // previa: referência que segue a cruz. cruz(px): liga a cruz com `px` escondidos embaixo; cruz(-1) desliga.
     setPrevia(r) { previa = r; desenhaChao(); aplica(); },
+    setPreviaLote(fn) { previaLote = fn; aplica(); },
     redesenhar() { desenhaChao(); aplica(); },
     cruz(baixo) { cruzBaixo = baixo; aplica(); },
     pontoCruz() { return noMundo(...cruzTela()); },

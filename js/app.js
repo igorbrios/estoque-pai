@@ -1,44 +1,44 @@
-// estoque-pai — Fase 2: desenhar o chão do viveiro (árvores, trilhas, construções, pontos).
+// estoque-pai — Fase 3: sua planilha no mapa, cadastrar lotes, backup.
 import { criarMapa, TIPOS_REF, PONTOS } from './mapa/mapa.js';
 import { criarEditorChao } from './mapa/chao.js';
-import { area, onde } from './mapa/geometria.js';
-import { diametroDaEmbalagem } from './embalagens.js';
+import { SITUACAO, aMedir, diametro, textoEmbalagemCurto, lerPlanilha, juntarPlanilha, textoEmbalagem } from './lotes.js';
+import { criarTelas } from './telas.js';
+import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const SITUACAO = {
-  venda: { ic: '✓', tx: 'À venda' },
-  crescendo: { ic: '⟳', tx: 'Crescendo' },
-  reservado: { ic: '●', tx: 'Reservado' },
-};
-const reais = (n) => 'R$ ' + n.toLocaleString('pt-BR');
-const num = (n, c = 1) => n.toLocaleString('pt-BR', { maximumFractionDigits: c });
-const curto = (t) => (t.length > 10 ? t.slice(0, 8) + '.' : t);
 const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
 
 // ---------- dados guardados no celular ----------
 const chao = (await armazem.ler('chao')) || [];
-const lotes = (await armazem.ler('lotes')) || []; // os lotes de verdade entram na Fase 3
+let lotes = (await armazem.ler('lotes')) || [];
 const vista = (await armazem.ler('vista')) || null;
-function salvarChao(c) {
-  resumo();
-  return armazem.gravar('chao', c).catch(() => toast('⚠ Não consegui guardar. Tente de novo.'));
-}
+let ultimoBackup = (await armazem.ler('ultimoBackup')) || null;
 
-let modo = 'ver'; // 'ver' | 'chao'
+const erroGuardar = () => toast('⚠ Não consegui guardar. Tente de novo.');
+function salvarChao(c) { resumo(); return armazem.gravar('chao', c).catch(erroGuardar); }
+function salvarLotes() { resumo(); return armazem.gravar('lotes', lotes).catch(erroGuardar); }
+
+let modo = 'ver'; // 'ver' | 'chao' | 'colocar'
 
 const mapa = criarMapa($('mapa'), {
   chao,
-  lotes,
+  lotes: lotes.filter((l) => l.contorno),
   vista,
   margemTopo: 60,
-  diametro: (l) => diametroDaEmbalagem(l.embalagem),
-  classe: (l) => 'st-' + (l.situacao || 'venda'),
-  etiqueta: (l, nivel) => nivel === 'longe'
-    ? [`${curto(l.especie)} ${l.qtd}`]
-    : [nivel === 'medio' ? curto(l.especie) : l.especie, `${(SITUACAO[l.situacao] || SITUACAO.venda).ic} ${l.qtd} · ${l.embalagem}L`],
+  diametro,
+  classe: (l) => (aMedir(l) ? 'medir' : 'st-' + (l.situacao || 'venda')),
+  etiqueta: (l, nivel) => {
+    const nome = `${l.codigo} ${nivel === 'perto' ? l.especie : curto(l.especie)}`;
+    if (nivel === 'longe') return [`${l.codigo} ${aMedir(l) ? '⚠' : l.qtd}`];
+    const conf = l.conferir && l.conferir.length ? ' ⚠' : '';
+    return [nome + conf, aMedir(l) ? '⚠ a medir' : `${(SITUACAO[l.situacao] || SITUACAO.venda).ic} ${l.qtd} · ${textoEmbalagemCurto(l)}`];
+  },
   aoTocar,
   aoMudarVista: (v) => armazem.gravar('vista', v).catch(() => {}),
 });
+const atualizarMapa = () => { mapa.setLotes(lotes.filter((l) => l.contorno)); resumo(); };
 
 const editor = criarEditorChao({
   mapa,
@@ -49,11 +49,25 @@ const editor = criarEditorChao({
   aviso: (html) => { if (modo === 'chao') $('aviso').innerHTML = html; },
 });
 
+const telas = criarTelas({
+  mapa,
+  chao,
+  folha: $('folha'),
+  lotes: () => lotes,
+  salvar: salvarLotes,
+  atualizarMapa,
+  toast,
+  entrar: (m, titulo, sub) => setModo(m, titulo, sub),
+  sair: () => setModo('ver'),
+});
+
 // ---------- toque no mapa ----------
 function aoTocar(alvo) {
+  fecharMenu();
   if (modo === 'chao') { editor.tocar(alvo); return; }
-  if (alvo && alvo.tipo === 'lote') { abrirFicha(alvo.id); return; }
-  fecharFicha();
+  if (modo === 'colocar') return; // colocando: o toque não escolhe nada
+  if (alvo && alvo.tipo === 'lote') { telas.ficha(alvo.id); return; }
+  telas.fechar();
   if (alvo && alvo.tipo === 'ref') {
     const r = chao.find((x) => x.id === alvo.id);
     if (r) toast(`${r.tipo === 'ponto' ? PONTOS[r.icone][0] : TIPOS_REF[r.tipo][0]} ${r.nome} · para mudar, toque em 🗺 Chão`);
@@ -61,14 +75,18 @@ function aoTocar(alvo) {
 }
 
 // ---------- modos ----------
-function setModo(m) {
+function setModo(m, titulo, sub) {
   if (modo === 'chao' && m !== 'chao') editor.sair();
+  if (modo === 'colocar' && m !== 'colocar') { mapa.setPreviaLote(null); mapa.cruz(-1); }
   modo = m;
-  fecharFicha();
+  fecharMenu();
+  if (m !== 'colocar') telas.fechar();
   document.body.classList.toggle('modo-chao', m === 'chao');
+  document.body.classList.toggle('modo-colocar', m === 'colocar');
   mapa.modoChao(m === 'chao');
-  $('titulo').textContent = m === 'chao' ? '🗺 Editando o chão' : '🌳 Viveiro do Pai';
+  $('titulo').textContent = titulo || (m === 'chao' ? '🗺 Editando o chão' : '🌳 Viveiro do Pai');
   $('bChao').textContent = m === 'chao' ? 'Pronto ✓' : '🗺 Chão';
+  $('resumo').dataset.fixo = sub || '';
   resumo();
   const nav = $('nav');
   if (m === 'chao') {
@@ -78,58 +96,135 @@ function setModo(m) {
     editor.atualizaAviso();
   } else {
     nav.className = 'modos';
-    nav.innerHTML = `<button class="on"><span>👁</span>Ver</button><button disabled><span>✋</span>Mover</button><button disabled><span>✏️</span>Formato</button><button disabled><span>🔍</span>Buscar</button>`;
-    $('aviso').innerHTML = !chao.length && !lotes.length
-      ? '<b>VER</b> · O mapa está vazio. Toque em <b>🗺 Chão</b> lá em cima para desenhar o viveiro.'
-      : '<b>VER</b> · Toque num lote para ver detalhes. Arraste para andar. Dois dedos: zoom.';
+    nav.innerHTML = `<button class="on" data-m="ver"><span>👁</span>Ver</button><button disabled><span>✋</span>Mover</button><button disabled><span>✏️</span>Formato</button><button disabled><span>🔍</span>Buscar</button>`;
+    nav.querySelector('[data-m="ver"]').onclick = () => { if (modo === 'colocar') telas.terminar(); };
+    if (m === 'colocar') $('aviso').innerHTML = '<b>NO OLHO</b> · Arraste o <b>mapa</b> até a cruz ficar no meio do lote. Depois toque <b>✓ Colocar aqui</b>.';
+    else avisoVer();
   }
+  botoesFlutuantes();
+}
+function avisoVer() {
+  const sem = lotes.filter((l) => !l.contorno).length;
+  $('aviso').innerHTML = !chao.length && !lotes.length
+    ? '<b>VER</b> · O mapa está vazio. Toque em <b>🗺 Chão</b> para desenhar o viveiro, ou em <b>☰</b> para importar a planilha.'
+    : sem ? `<b>📦</b> ${sem} ${sem > 1 ? 'lotes esperando' : 'lote esperando'} lugar. Toque na <b>bandeja</b> embaixo.`
+    : '<b>VER</b> · Toque num lote para ver detalhes. Arraste para andar. Dois dedos: zoom.';
+}
+function botoesFlutuantes() {
+  const sem = lotes.filter((l) => !l.contorno).length;
+  const ver = modo === 'ver';
+  $('bBandeja').style.display = ver && sem ? '' : 'none';
+  $('bBandeja').textContent = `📦 ${sem} sem lugar`;
+  $('bNovo').style.display = ver ? '' : 'none';
+  $('area').classList.toggle('com-botoes', ver);
 }
 $('bChao').onclick = () => setModo(modo === 'chao' ? 'ver' : 'chao');
+$('bTudo').onclick = () => mapa.enquadrar();
+$('bBandeja').onclick = () => telas.bandeja();
+$('bNovo').onclick = () => telas.formulario();
 // ao digitar, o navegador às vezes rola a tela pra mostrar o campo: depois, volta tudo pro lugar
 $('area').addEventListener('focusout', () => { $('area').scrollTop = 0; document.querySelector('.app').scrollTop = 0; });
-$('bTudo').onclick = () => mapa.enquadrar();
 
 // ---------- cabeçalho ----------
 function resumo() {
+  const fixo = $('resumo').dataset.fixo;
+  if (fixo) { $('resumo').textContent = fixo; return; }
   if (modo === 'chao') {
     const n = (t) => chao.filter((r) => r.tipo === t).length;
     $('resumo').textContent = `${n('arvore')} árvores · ${n('trilha')} trilhas · ${n('casa')} construções · ${n('ponto')} pontos`;
     return;
   }
+  const noMapa = lotes.filter((l) => l.contorno).length;
   const mudas = lotes.reduce((s, l) => s + (l.qtd || 0), 0);
-  $('resumo').textContent = lotes.length ? `${lotes.length} lotes · ${mudas.toLocaleString('pt-BR')} mudas` : `Chão: ${chao.length} referências · lotes na Fase 3`;
+  $('resumo').textContent = lotes.length
+    ? `${lotes.length} lotes · ${noMapa} no mapa · ${mudas.toLocaleString('pt-BR')} mudas`
+    : `${chao.length} referências · sem lotes ainda`;
+  if (modo === 'ver') { avisoVer(); botoesFlutuantes(); }
 }
 
-// ---------- ficha do lote (usada a partir da Fase 3) ----------
-const ficha = $('ficha');
-function abrirFicha(id) {
-  const l = lotes.find((x) => x.id === id);
-  if (!l) return;
-  mapa.selecionar({ tipo: 'lote', id });
-  const { centro, vagas } = mapa.info(id);
-  const st = SITUACAO[l.situacao] || SITUACAO.venda;
-  ficha.innerHTML = `
-    <div class="alca"></div>
-    <div class="f-topo">
-      <div class="f-tit"><h2>${l.especie}</h2><span class="selo st-${l.situacao || 'venda'}">${st.ic} ${st.tx}</span></div>
-      <button class="f-fechar" id="fFechar" aria-label="Fechar">✕</button>
-    </div>
-    <div class="f-grade">
-      <div><small>Embalagem</small><b>${l.embalagem} L</b></div>
-      <div><small>Altura</small><b>${l.altura || '—'}</b></div>
-      <div><small>Quantidade</small><b>${l.qtd}</b></div>
-      ${l.valor ? `<div><small>Valor un.</small><b>${reais(l.valor)}</b></div><div class="dupla"><small>Total do lote</small><b>${reais(l.qtd * l.valor)}</b></div>` : ''}
-    </div>
-    <div class="f-onde">📍 ${onde(centro[0], centro[1], chao)}</div>
-    <div class="f-espaco">Ocupa ${num(area(l.contorno))} m² · cabem ${vagas} · sobram ${Math.max(0, vagas - l.qtd)} lugares</div>`;
-  ficha.classList.add('on');
-  $('fFechar').onclick = fecharFicha;
+// ---------- menu ☰ ----------
+function fecharMenu() { $('menu').classList.remove('on'); $('bMenu').classList.remove('on'); }
+function abrirMenu() {
+  const quando = ultimoBackup ? new Date(ultimoBackup).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nunca';
+  $('menu').innerHTML = `
+    <button data-a="importar">📥 Importar planilha<small>Arquivo .csv do celular (Downloads, Drive)</small></button>
+    <button data-a="backup">💾 Salvar backup<small>Último backup: ${quando}</small></button>
+    <button data-a="restaurar">♻️ Restaurar backup<small>Volta tudo como estava no arquivo</small></button>`;
+  $('menu').classList.add('on'); $('bMenu').classList.add('on');
 }
-function fecharFicha() {
-  if (!ficha.classList.contains('on')) return;
-  ficha.classList.remove('on');
-  mapa.selecionar(null);
-}
+$('bMenu').onclick = () => ($('menu').classList.contains('on') ? fecharMenu() : abrirMenu());
+$('menu').onclick = async (e) => {
+  const a = e.target.closest('[data-a]')?.dataset.a;
+  fecharMenu();
+  if (modo !== 'ver') setModo('ver');
+  if (a === 'importar') $('arqCsv').click();
+  if (a === 'restaurar') $('arqBackup').click();
+  if (a === 'backup') {
+    const r = await salvarBackup({ chao, lotes }).catch(() => null);
+    if (!r) return;
+    ultimoBackup = new Date().toISOString();
+    armazem.gravar('ultimoBackup', ultimoBackup).catch(() => {});
+    toast(`💾 Backup ${r.como}: ${r.nome} (${lotes.length} lotes, ${chao.length} referências)`);
+  }
+};
+
+// ---------- importar planilha ----------
+$('arqCsv').onchange = async (e) => {
+  const arq = e.target.files[0];
+  e.target.value = '';
+  if (!arq) return;
+  const { lotes: daPlanilha, erro } = lerPlanilha(await arq.text());
+  if (erro || !daPlanilha.length) { toast('⚠ ' + (erro || 'Não achei nenhum lote na planilha.')); return; }
+  const codigos = new Set(lotes.map((l) => l.codigo));
+  const jaTem = daPlanilha.filter((p) => codigos.has(p.codigo)).length;
+  const contados = daPlanilha.filter((p) => !aMedir(p)).length;
+  const conferir = daPlanilha.filter((p) => p.conferir.length).length;
+  const esq = daPlanilha.filter((p) => p.lado === 'esquerda').length, dir = daPlanilha.filter((p) => p.lado === 'direita').length;
+  const f = $('folha');
+  f.className = 'folha on alta';
+  f.innerHTML = `
+    <div class="f-topo"><div class="f-tit"><h2>📥 Encontrei ${daPlanilha.length} lotes</h2><div class="cientifico">${esc(arq.name)}</div></div>
+      <button class="f-fechar" data-a="cancelar" aria-label="Cancelar">✕</button></div>
+    <div class="resumo-imp">
+      <div class="verde-claro"><b>${contados}</b>contados</div>
+      <div class="vermelho-claro"><b>${daPlanilha.length - contados}</b>⚠ sem quantidade</div>
+      <div class="laranja-claro"><b>${conferir}</b>com ⚠ conferir</div>
+      <div class="cinza"><b>${esq} + ${dir}</b>esquerda + direita</div>
+    </div>
+    ${jaTem ? `<div class="obs">♻️ ${jaTem} já existem no app (mesmo código): vou <b>atualizar</b> os dados deles e manter o lugar no mapa e a situação.</div>` : ''}
+    ${daPlanilha.slice(0, 4).map((p) => `<div class="linha"><div class="t"><span class="cod">${esc(p.codigo)}</span><b>${esc(p.especie)}</b>
+      <small>${aMedir(p) ? '<b class="vermelho">⚠ a medir</b>' : `${p.qtd} mudas · ${esc(textoEmbalagem(p))}`}${p.conferir.length ? ' · <span class="laranja">⚠ conferir ' + esc(p.conferir.join(', ')) + '</span>' : ''}</small></div></div>`).join('')}
+    ${daPlanilha.length > 4 ? `<div class="vazio" style="padding:8px">… e mais ${daPlanilha.length - 4}</div>` : ''}
+    <div class="acoes"><button class="btn" data-a="cancelar">Cancelar</button><button class="btn verde" data-a="importar">📥 Importar ${daPlanilha.length}</button></div>`;
+  f.onclick = (ev) => {
+    const a = ev.target.closest('[data-a]')?.dataset.a;
+    if (a === 'cancelar') telas.fechar();
+    if (a === 'importar') {
+      const r = juntarPlanilha(lotes, daPlanilha);
+      lotes = r.lotes;
+      salvarLotes(); atualizarMapa();
+      toast(`📥 ${r.novos} novos na bandeja${r.atualizados ? ` · ${r.atualizados} atualizados` : ''}`);
+      telas.bandeja();
+    }
+  };
+};
+
+// ---------- restaurar backup ----------
+$('arqBackup').onchange = async (e) => {
+  const arq = e.target.files[0];
+  e.target.value = '';
+  if (!arq) return;
+  try {
+    const b = await lerBackup(arq);
+    const quando = b.criado ? new Date(b.criado).toLocaleString('pt-BR') : 'data desconhecida';
+    if (!confirm(`Restaurar o backup de ${quando}?\n${b.lotes.length} lotes e ${b.chao.length} referências.\n\nO que está no app agora será SUBSTITUÍDO.`)) return;
+    await armazem.gravar('chao', b.chao);
+    await armazem.gravar('lotes', b.lotes);
+    location.reload();
+  } catch (err) {
+    toast('⚠ ' + err.message);
+  }
+};
 
 // ---------- aviso rápido ----------
 let tToast = 0;
@@ -138,7 +233,7 @@ function toast(t) {
   el.textContent = t;
   el.classList.add('on');
   clearTimeout(tToast);
-  tToast = setTimeout(() => el.classList.remove('on'), 2800);
+  tToast = setTimeout(() => el.classList.remove('on'), 3200);
 }
 
 setModo('ver');
