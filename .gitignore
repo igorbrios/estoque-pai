@@ -1,0 +1,6 @@
+# segredos nunca vão pro git
+.env
+.env.*
+# coisas locais
+.claude/settings.local.json
+Thumbs.db

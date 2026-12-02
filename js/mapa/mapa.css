@@ -1,0 +1,26 @@
+/* Peça do MAPA — visual base. As cores dos lotes vêm do app (classe por lote). */
+.mapa { position: relative; overflow: hidden; background: #efe8d6; }
+.mapa-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+
+.m-terreno { fill: #efe8d6; stroke: #8a7a5a; stroke-width: 2; stroke-dasharray: 8 6; }
+.m-g1 { stroke: rgba(0,0,0,.07); }
+.m-g5 { stroke: rgba(0,0,0,.18); }
+.m-trilha { fill: none; stroke: #d6c29a; stroke-linecap: round; stroke-linejoin: round; }
+.m-copa { fill: rgba(46,98,40,.10); stroke: rgba(40,80,30,.55); stroke-dasharray: 6 5; }
+.m-tronco { fill: #6b4a2b; }
+.m-casa { fill: #8d7b62; stroke: #111; stroke-width: 1.5; }
+.m-ponto { fill: #1e6fd9; stroke: #fff; stroke-width: 2; }
+.m-nome-marco { font: italic 700 12px system-ui, sans-serif; fill: #4b3a22; paint-order: stroke; stroke: #efe8d6; stroke-width: 4px; }
+
+.m-lote .m-contorno { fill-opacity: .16; stroke: #111; stroke-width: 1.5; }
+.m-lote .m-muda { stroke: none; }
+.m-lote .m-borda { fill: none; stroke: transparent; stroke-width: 7; }
+.m-lote.sel .m-borda { stroke: #ffd400; }
+.m-lote.sel .m-contorno { stroke: #000; stroke-width: 2.5; }
+
+.m-etiqueta rect { fill: #fff; stroke: #111; stroke-width: 1.5; }
+.m-etiqueta text { font: 800 14px system-ui, sans-serif; fill: #111; }
+.m-etiqueta.sel rect { fill: #ffd400; stroke-width: 2.5; }
+
+.m-escala { position: absolute; left: 10px; bottom: 12px; font: 800 13px system-ui, sans-serif; background: rgba(255,255,255,.92); padding: 4px 8px 6px; border-radius: 8px; pointer-events: none; }
+.m-escala i { display: block; height: 6px; border: 3px solid #111; border-top: 0; margin-top: 2px; }
