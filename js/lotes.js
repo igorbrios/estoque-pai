@@ -121,3 +121,26 @@ export function centroDe(l) {
   const c = l.contorno, n = c.length;
   return [c.reduce((s, p) => s + p[0], 0) / n, c.reduce((s, p) => s + p[1], 0) / n];
 }
+
+// Põe vários lotes no mapa de uma vez, em blocos como na folha: ESQUERDA | corredor | DIREITA | outros.
+// Cada bloco tem até LARGURA metros; o lote seguinte desce pra próxima fileira. Depois a pessoa arruma no olho.
+export function enfileirar(lista, x0, y0, LARGURA = 10, folga = 0.8, corredor = 4) {
+  const blocos = [[], [], []];
+  for (const l of lista) blocos[l.lado === 'esquerda' ? 0 : l.lado === 'direita' ? 1 : 2].push(l);
+  let xb = x0;
+  for (const bloco of blocos) {
+    if (!bloco.length) continue;
+    let x = xb, y = y0, alturaFileira = 0, maisLargo = 0;
+    for (const l of bloco) {
+      const c = contornoEm(l, 0, 0);
+      const xs = c.map((p) => p[0]), ys = c.map((p) => p[1]);
+      const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+      if (x > xb && x + w > xb + LARGURA) { x = xb; y += alturaFileira + folga; alturaFileira = 0; }
+      l.contorno = contornoEm(l, x - Math.min(...xs), y - Math.min(...ys)); // canto de cima-esquerda em (x, y)
+      x += w + folga;
+      alturaFileira = Math.max(alturaFileira, h);
+      maisLargo = Math.max(maisLargo, x - xb);
+    }
+    xb += maisLargo + corredor;
+  }
+}

@@ -337,5 +337,6 @@ export function criarMapa(host, cfg) {
     pontoCruz() { return noMundo(...cruzTela()); },
     info(id) { const l = lotes.find((x) => x.id === id); if (!l) return null; const G = geo(l); return { centro: G.centro, vagas: G.vagas }; },
     temAlgo() { return !!caixa(); },
+    caixa() { return caixa(); },
   };
 }

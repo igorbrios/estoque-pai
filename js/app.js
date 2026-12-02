@@ -1,7 +1,8 @@
 // estoque-pai — Fase 3: sua planilha no mapa, cadastrar lotes, backup.
 import { criarMapa, TIPOS_REF, PONTOS } from './mapa/mapa.js';
 import { criarEditorChao } from './mapa/chao.js';
-import { SITUACAO, aMedir, diametro, textoEmbalagemCurto, lerPlanilha, juntarPlanilha, textoEmbalagem } from './lotes.js';
+import { SITUACAO, aMedir, diametro, textoEmbalagemCurto, lerPlanilha, juntarPlanilha, textoEmbalagem, enfileirar } from './lotes.js';
+import { PLANILHA_INICIAL } from './planilha-inicial.js';
 import { criarTelas } from './telas.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
@@ -234,6 +235,19 @@ function toast(t) {
   el.classList.add('on');
   clearTimeout(tToast);
   tToast = setTimeout(() => el.classList.remove('on'), 3200);
+}
+
+// ---------- primeira vez neste aparelho: a planilha entra sozinha, já alinhada no mapa ----------
+if (!lotes.length && !(await armazem.ler('semeado'))) {
+  const { lotes: daPlanilha } = lerPlanilha(PLANILHA_INICIAL);
+  lotes = juntarPlanilha([], daPlanilha).lotes;
+  const b = mapa.caixa();
+  enfileirar(lotes, b ? b.x + b.w + 3 : 0, b ? b.y : 0);
+  await armazem.gravar('lotes', lotes).catch(erroGuardar);
+  await armazem.gravar('semeado', true).catch(() => {});
+  mapa.setLotes(lotes.filter((l) => l.contorno));
+  mapa.enquadrar();
+  setTimeout(() => toast(`🌱 ${lotes.length} lotes da planilha no mapa. Toque num lote → 📍 Mudar de lugar`), 300);
 }
 
 setModo('ver');

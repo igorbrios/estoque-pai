@@ -19,11 +19,12 @@ App de celular (PWA) que funciona sem internet. O coração dele é o **mapa do 
 ## Fase 3 — Seus lotes no mapa ✅
 - **☰ → Importar planilha** (.csv). Mostra um resumo antes. Importar de novo **atualiza pelo código** e não duplica.
 - Os lotes sem lugar vão para a **📦 bandeja**. Escolha um, use a cruz vermelha **no olho** e toque **✓ Colocar aqui**. O app já passa para o próximo.
+- Ou use **🧩 Pôr todos no mapa, alinhados** na bandeja: os lotes da esquerda ficam num bloco e os da direita em outro. Depois toque no lote e use **📍 Mudar de lugar**.
 - Um lote sem quantidade aparece como **⚠ a medir**: contorno vermelho tracejado, com largura e comprimento no olho.
 - A **ficha** tem a situação (✓ À venda / ⟳ Crescendo / ● Reservado), o ⚠ conferir, ✏️ Corrigir, ✓ Conferido e 📦 Tirar do mapa.
 - **＋ Lote** cadastra um lote novo, com código N01, N02… e mais de uma embalagem se precisar.
 - **☰ → Salvar backup** gera um arquivo .json para mandar no WhatsApp/Drive. **Restaurar backup** volta tudo.
-- A planilha e os backups **não vão para o GitHub**. Ficam só com você.
+- A planilha da folha 1 vem **dentro do app** (`js/planilha-inicial.js`). Na primeira vez que o app abre num aparelho, os 72 lotes já entram alinhados no mapa. Os backups não vão para o GitHub.
 
 ## Pastas
 | Pasta | O que tem |

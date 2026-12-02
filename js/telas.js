@@ -5,7 +5,7 @@
 import { onde, area } from './mapa/geometria.js';
 import {
   SITUACAO, EMBALAGENS_COMUNS, aMedir, textoEmbalagem, textoAltura, contornoEm, centroDe,
-  colsPadrao, proximoCodigo, proximoId,
+  colsPadrao, proximoCodigo, proximoId, enfileirar,
 } from './lotes.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -66,7 +66,7 @@ export function criarTelas(ctx) {
       <div class="acoes">
         <button class="btn pri" data-a="corrigir">✏️ Corrigir</button>
         ${l.conferir && l.conferir.length ? '<button class="btn" data-a="conferido">✓ Conferido</button>' : ''}
-        ${l.contorno ? '<button class="btn" data-a="tirar">📦 Tirar do mapa</button>' : '<button class="btn verde" data-a="colocar">📍 Colocar no mapa</button>'}
+        ${l.contorno ? '<button class="btn verde" data-a="mudar">📍 Mudar de lugar</button><button class="btn" data-a="tirar">📦 Tirar do mapa</button>' : '<button class="btn verde" data-a="colocar">📍 Colocar no mapa</button>'}
       </div>`);
     folha.onclick = (e) => {
       const s = e.target.closest('[data-s]');
@@ -75,7 +75,7 @@ export function criarTelas(ctx) {
       if (a === 'fechar') fechar();
       if (a === 'corrigir') formulario(id);
       if (a === 'conferido') { l.conferir = []; ctx.salvar(); ctx.toast(`✓ ${l.codigo} conferido`); ficha(id); }
-      if (a === 'colocar') colocar(id, { sozinho: true });
+      if (a === 'colocar' || a === 'mudar') colocar(id, { sozinho: true });
       if (a === 'tirar' && confirm(`Tirar ${l.codigo} ${l.especie} do mapa?\nEle volta pra bandeja 📦 (não apaga nada).`)) {
         l.contorno = null; ctx.salvar(); ctx.atualizarMapa(); fechar(); ctx.toast(`📦 ${l.codigo} voltou pra bandeja`);
       }
@@ -90,6 +90,7 @@ export function criarTelas(ctx) {
     abrir(`
       <div class="f-topo"><div class="f-tit"><h2>📦 Sem lugar (${semLugar.length})</h2><div class="cientifico">Escolha o lote que está na sua frente</div></div>
         <button class="f-fechar" data-a="fechar" aria-label="Fechar">✕</button></div>
+      ${semLugar.length > 1 ? `<button class="btn amarelo full" data-a="todos" style="width:100%;margin:10px 0 2px">🧩 Pôr os ${semLugar.length} no mapa, alinhados</button>` : ''}
       ${semLugar.length ? `<input id="bBusca" placeholder="🔎 buscar: ipê, E14, 7 L…" value="${esc(busca)}" autocomplete="off">` : ''}
       <div id="bLista"></div>`, true);
     const desenhaLista = () => {
@@ -117,6 +118,14 @@ export function criarTelas(ctx) {
       const c = e.target.closest('[data-c]');
       if (c) { colocar(+c.dataset.c); return; }
       if (e.target.closest('[data-a="fechar"]')) fechar();
+      if (e.target.closest('[data-a="todos"]') && confirm(`Pôr os ${semLugar.length} lotes no mapa, em colunas (esquerda | direita)?
+Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
+        const b = ctx.mapa.caixa();
+        enfileirar(semLugar, b ? b.x + b.w + 3 : 0, b ? b.y : 0);
+        ctx.salvar(); ctx.atualizarMapa(); fechar();
+        ctx.mapa.enquadrar();
+        ctx.toast(`🧩 ${semLugar.length} lotes no mapa. Toque num lote → 📍 Mudar de lugar`);
+      }
     };
   }
 
@@ -129,7 +138,7 @@ export function criarTelas(ctx) {
     if (!l.cols) l.cols = colsPadrao(l.qtd);
     l.ang = l.ang || 0;
     const faltam = ctx.lotes().filter((x) => !x.contorno && x.id !== id).length;
-    ctx.entrar('colocar', `📍 Colocando ${l.codigo}`, `${faltam} ainda sem lugar`);
+    ctx.entrar('colocar', l.contorno ? `📍 Mudando ${l.codigo}` : `📍 Colocando ${l.codigo}`, l.contorno ? 'vai pra onde a cruz estiver' : `${faltam} ainda sem lugar`);
     ctx.mapa.selecionar(null);
     ctx.mapa.setPreviaLote((x, y) => ({ ...l, contorno: contornoEm(l, x, y) }));
     const valor = (k) => (k === 'ang' ? `${l.ang}°` : k === 'cols' ? `${Math.min(l.cols, l.qtd)}` : `${num(l[k] || 1)} m`);
