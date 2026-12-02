@@ -91,8 +91,15 @@ export async function criarNuvem(ctx) {
         novosEnviados[c] = APAGADO; n++;
       }
       const tChao = JSON.stringify(ctx.chao);
-      if (chaoEnviado !== tChao) { lote.set(F.doc(db, 'chao', 'atual'), { dados: tChao, mod: chaoMod }); n++; }
+      if (chaoEnviado !== tChao) { if (!chaoMod) chaoMod = Date.now(); lote.set(F.doc(db, 'chao', 'atual'), { dados: tChao, mod: chaoMod }); n++; }
       if (!n) return;
+      const porCima = Object.keys(novosEnviados).filter((c) => enviados[c] !== undefined).length + (chaoEnviado !== null && chaoEnviado !== tChao ? 1 : 0);
+      if (porCima > 10 && !confirm(`☁️ Este celular vai SUBSTITUIR ${porCima} coisas que já estão na nuvem.
+
+Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
+        estado.erro = 'Envio cancelado. Nada foi mudado na nuvem.'; avisa();
+        return;
+      }
       Object.assign(enviados, novosEnviados);
       apagadosAqui = {};
       chaoEnviado = tChao;
@@ -118,7 +125,9 @@ export async function criarNuvem(ctx) {
       const mudouAqui = tLocal !== base && tLocal !== undefined;
       const mudouLa = tRemoto !== base;
       const modLocal = local ? local.mod || 0 : apagadosAqui[c] || 0;
-      if (!mudouLa || (mudouAqui && modLocal >= (r.mod || 0))) continue; // fica o daqui (sobe depois)
+      // Fica o daqui só se este aparelho já tinha sincronizado esse lote E mexeu nele depois (hora mais nova).
+      // Aparelho novo/limpo (base vazia) ou empate: a nuvem SEMPRE ganha.
+      if (base !== undefined && (!mudouLa || (mudouAqui && modLocal > (r.mod || 0)))) continue;
       // fica o de lá
       if (r.apagado) {
         if (local) lista.splice(lista.indexOf(local), 1);
@@ -138,7 +147,7 @@ export async function criarNuvem(ctx) {
     const tLocal = JSON.stringify(ctx.chao);
     if (r.dados === tLocal) { chaoEnviado = r.dados; return false; }
     const mudouAqui = tLocal !== chaoEnviado, mudouLa = r.dados !== chaoEnviado;
-    if (!mudouLa || (mudouAqui && chaoMod >= (r.mod || 0))) return false;
+    if (chaoEnviado !== null && (!mudouLa || (mudouAqui && chaoMod > (r.mod || 0)))) return false;
     ctx.chao.splice(0, ctx.chao.length, ...JSON.parse(r.dados));
     chaoEnviado = chaoVisto = r.dados; chaoMod = r.mod || 0;
     return true;
@@ -147,9 +156,21 @@ export async function criarNuvem(ctx) {
   // ---- escuta a nuvem enquanto estiver logado ----
   let pararLotes = null, pararChao = null;
   let chegouLotes = false, chegouChao = false;
-  function ficarPronto() {
+  let nuvemNoInicio = null, chaoNoInicio = null;
+  async function copiaDoDia() {
+    const hoje = new Date().toISOString().slice(0, 10);
+    if (!nuvemNoInicio || !Object.keys(nuvemNoInicio).length || (await armazem.ler('ultimaCopia')) === hoje) return;
+    try {
+      const b = F.writeBatch(db);
+      b.set(F.doc(db, 'copias', hoje), { criado: Date.now(), lotes: JSON.stringify(nuvemNoInicio), chao: chaoNoInicio || '' });
+      b.commit().catch(() => {});
+      await armazem.gravar('ultimaCopia', hoje);
+    } catch {}
+  }
+  async function ficarPronto() {
     if (estado.pronto || !chegouLotes || !chegouChao) return;
     estado.pronto = true; avisa();
+    await copiaDoDia();
     subir();
   }
   function escutar() {
@@ -159,12 +180,14 @@ export async function criarNuvem(ctx) {
       // na primeira resposta do servidor olha TODOS os lotes; depois, só os que mudaram
       const docs = (chegouLotes ? snap.docChanges().filter((ch) => ch.type !== 'removed').map((ch) => ch.doc) : snap.docs)
         .filter((d) => !d.metadata.hasPendingWrites);
+      if (!chegouLotes) nuvemNoInicio = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
       if (receberLotes(docs)) ctx.aoMudar();
       guardarMarcas();
       chegouLotes = true; ficarPronto();
     }, (e) => { estado.erro = traduz(e); avisa(); });
     pararChao = F.onSnapshot(F.doc(db, 'chao', 'atual'), { includeMetadataChanges: true }, (snap) => {
       if (snap.metadata.fromCache && !estado.pronto) return;
+      if (!chegouChao) chaoNoInicio = snap.data()?.dados || '';
       if (!snap.metadata.hasPendingWrites && receberChao(snap.data())) ctx.aoMudar();
       chegouChao = true; ficarPronto();
     }, (e) => { estado.erro = traduz(e); avisa(); });

@@ -30,6 +30,9 @@ App de celular (PWA) que funciona sem internet. O coração dele é o **mapa do 
 - **☰ → ☁️ Guardar na nuvem** liga a nuvem com a conta Google. Só essa conta pode gravar (as regras ficam no console do Firebase).
 - Sem internet, tudo continua funcionando. As mudanças ficam na fila e sobem quando a rede voltar.
 - No cabeçalho: ☁️✓ tudo salvo · ☁️⏳ esperando internet · ☁️⚠ deu erro.
+- Aparelho novo ou limpo: **sempre recebe da nuvem**, nunca sobrescreve.
+- Se um aparelho for substituir mais de 10 coisas de uma vez na nuvem, ele pergunta antes.
+- Todo dia, antes do primeiro envio, a nuvem guarda uma **cópia de como estava** em `copias/AAAA-MM-DD`.
 - Projeto Firebase: `viveiro-arvores-e-rios`. Depois, o site vitrine vai ler daqui.
 
 ## Pastas
