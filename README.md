@@ -26,6 +26,12 @@ App de celular (PWA) que funciona sem internet. O coração dele é o **mapa do 
 - **☰ → Salvar backup** gera um arquivo .json para mandar no WhatsApp/Drive. **Restaurar backup** volta tudo.
 - A planilha da folha 1 vem **dentro do app** (`js/planilha-inicial.js`). Na primeira vez que o app abre num aparelho, os 72 lotes já entram alinhados no mapa. Os backups não vão para o GitHub.
 
+## Nuvem (Firebase) ✅
+- **☰ → ☁️ Guardar na nuvem** liga a nuvem com a conta Google. Só essa conta pode gravar (as regras ficam no console do Firebase).
+- Sem internet, tudo continua funcionando. As mudanças ficam na fila e sobem quando a rede voltar.
+- No cabeçalho: ☁️✓ tudo salvo · ☁️⏳ esperando internet · ☁️⚠ deu erro.
+- Projeto Firebase: `viveiro-arvores-e-rios`. Depois, o site vitrine vai ler daqui.
+
 ## Pastas
 | Pasta | O que tem |
 |---|---|
@@ -35,6 +41,7 @@ App de celular (PWA) que funciona sem internet. O coração dele é o **mapa do 
 | `js/lotes.js` | Como é um lote, a leitura da planilha, embalagem → tamanho no mapa |
 | `js/csv.js` | Lê arquivo .csv (com `;` ou `,`) |
 | `js/backup.js` | Salvar e restaurar backup |
+| `js/nuvem.js` | Firebase: login Google, sobe e desce os dados |
 | `js/armazem.js` | Guarda e lê os dados no celular |
 | `sw.js` | Guarda o app no celular pra abrir sem internet |
 

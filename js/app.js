@@ -1,13 +1,13 @@
 // estoque-pai — Fase 3: sua planilha no mapa, cadastrar lotes, backup.
 import { criarMapa, TIPOS_REF, PONTOS } from './mapa/mapa.js';
 import { criarEditorChao } from './mapa/chao.js';
-import { SITUACAO, aMedir, diametro, textoEmbalagemCurto, lerPlanilha, juntarPlanilha, textoEmbalagem, enfileirar } from './lotes.js';
+import { SITUACAO, aMedir, diametro, textoEmbalagemCurto, lerPlanilha, juntarPlanilha, textoEmbalagem, enfileirar, proximoId } from './lotes.js';
 import { PLANILHA_INICIAL } from './planilha-inicial.js';
 import { criarTelas } from './telas.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v6'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v7'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -19,8 +19,10 @@ const vista = (await armazem.ler('vista')) || null;
 let ultimoBackup = (await armazem.ler('ultimoBackup')) || null;
 
 const erroGuardar = () => toast('⚠ Não consegui guardar. Tente de novo.');
-function salvarChao(c) { resumo(); return armazem.gravar('chao', c).catch(erroGuardar); }
-function salvarLotes() { resumo(); return armazem.gravar('lotes', lotes).catch(erroGuardar); }
+// salva no celular; se a nuvem estiver ligada, ela marca a hora da mudança e sobe quando tiver rede
+let nuvem = null, estadoNuvem = null;
+function salvarChao(c) { nuvem?.salvouChao(); resumo(); return armazem.gravar('chao', c).catch(erroGuardar); }
+function salvarLotes() { nuvem?.salvouLotes(); resumo(); return armazem.gravar('lotes', lotes).catch(erroGuardar); }
 
 let modo = 'ver'; // 'ver' | 'chao' | 'colocar'
 
@@ -141,6 +143,7 @@ function resumo() {
   $('resumo').textContent = lotes.length
     ? `${lotes.length} lotes · ${noMapa} no mapa · ${mudas.toLocaleString('pt-BR')} mudas`
     : `${chao.length} referências · sem lotes ainda`;
+  if (estadoNuvem?.usuario) $('resumo').textContent += estadoNuvem.erro ? ' · ☁️⚠' : estadoNuvem.pendentes || !estadoNuvem.pronto ? ' · ☁️⏳' : ' · ☁️✓';
   if (modo === 'ver') { avisoVer(); botoesFlutuantes(); }
 }
 
@@ -148,7 +151,11 @@ function resumo() {
 function fecharMenu() { $('menu').classList.remove('on'); $('bMenu').classList.remove('on'); }
 function abrirMenu() {
   const quando = ultimoBackup ? new Date(ultimoBackup).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'nunca';
-  $('menu').innerHTML = `
+  const n = estadoNuvem;
+  const nuvemBtn = !nuvem ? '<button disabled>☁️ Nuvem<small>Precisa de internet na primeira vez</small></button>'
+    : !n?.usuario ? '<button data-a="entrar">☁️ Guardar na nuvem<small>Entrar com a conta Google</small></button>'
+    : `<button data-a="sair">☁️ Nuvem ligada<small>${esc(n.usuario)} · ${n.erro ? '⚠ ' + esc(n.erro) : n.pendentes || !n.pronto ? '⏳ esperando internet' : '✓ tudo salvo'}</small></button>`;
+  $('menu').innerHTML = `${nuvemBtn}
     <button data-a="importar">📥 Importar planilha<small>Arquivo .csv do celular (Downloads, Drive)</small></button>
     <button data-a="backup">💾 Salvar backup<small>Último backup: ${quando}</small></button>
     <button data-a="restaurar">♻️ Restaurar backup<small>Volta tudo como estava no arquivo</small></button>
@@ -161,6 +168,8 @@ $('menu').onclick = async (e) => {
   fecharMenu();
   if (modo !== 'ver') setModo('ver');
   if (a === 'importar') $('arqCsv').click();
+  if (a === 'entrar') nuvem.entrar();
+  if (a === 'sair' && confirm('Desligar a nuvem neste celular?\nOs dados continuam aqui, mas param de subir.')) nuvem.sair();
   if (a === 'restaurar') $('arqBackup').click();
   if (a === 'backup') {
     const r = await salvarBackup({ chao, lotes }).catch(() => null);
@@ -221,7 +230,10 @@ $('arqBackup').onchange = async (e) => {
     const b = await lerBackup(arq);
     const quando = b.criado ? new Date(b.criado).toLocaleString('pt-BR') : 'data desconhecida';
     if (!confirm(`Restaurar o backup de ${quando}?\n${b.lotes.length} lotes e ${b.chao.length} referências.\n\nO que está no app agora será SUBSTITUÍDO.`)) return;
+    const agora = Date.now(); // o backup vale como a versão mais nova (inclusive na nuvem)
+    b.lotes.forEach((l) => { l.mod = agora; });
     await armazem.gravar('chao', b.chao);
+    await armazem.gravar('chaoMod', agora);
     await armazem.gravar('lotes', b.lotes);
     location.reload();
   } catch (err) {
@@ -255,6 +267,30 @@ if (!(await armazem.ler('semeado'))) {
 }
 
 setModo('ver');
+
+// ---------- nuvem (Firebase) ----------
+// Carrega em segundo plano: se não tiver internet na primeira vez, o app funciona igual, só sem nuvem.
+import('./nuvem.js')
+  .then((m) => m.criarNuvem({
+    lotes: () => lotes,
+    chao,
+    proximoId: () => proximoId(lotes),
+    aoMudar: () => { // chegou mudança da nuvem
+      armazem.gravar('lotes', lotes).catch(() => {});
+      armazem.gravar('chao', chao).catch(() => {});
+      mapa.setChao(chao);
+      atualizarMapa();
+    },
+    aoEstado: (e) => {
+      const antes = estadoNuvem;
+      estadoNuvem = e;
+      resumo();
+      if (e.erro && e.erro !== antes?.erro) toast('☁️ ' + e.erro);
+      if (e.usuario && e.pronto && !antes?.pronto) toast('☁️ Nuvem ligada: ' + e.usuario);
+    },
+  }))
+  .then((n) => { nuvem = n; })
+  .catch(() => {});
 
 // ---------- funcionar sem internet ----------
 if ('serviceWorker' in navigator) {

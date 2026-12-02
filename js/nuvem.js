@@ -1,0 +1,199 @@
+// NUVEM (Firebase): guarda uma cópia de tudo na conta do Igor e traz de volta.
+// O app continua funcionando sem internet: as mudanças ficam na fila do Firebase e sobem quando a rede voltar.
+//
+// Na nuvem:  lotes/{codigo} = { dados (o lote em texto), mod, apagado, especie, qtd, situacao }
+//            chao/atual     = { dados, mod }
+// Quem pode ler e gravar é decidido pelas REGRAS no console do Firebase (só a conta do Igor).
+//
+// Como junta os dados (sem perder nada): para cada lote, compara com o que foi enviado da última vez.
+// Mudou só aqui -> sobe. Mudou só lá -> desce. Mudou nos dois -> fica o mais recente.
+import * as armazem from './armazem.js';
+
+// Isto NÃO é senha: é o endereço do projeto. O Google foi feito pra isso ficar à mostra no app.
+const CONFIG = {
+  apiKey: 'AIzaSyAkmGw2FIldYv3tV7h4L9CwF_f7XUfMC-w',
+  authDomain: 'viveiro-arvores-e-rios.firebaseapp.com',
+  projectId: 'viveiro-arvores-e-rios',
+  storageBucket: 'viveiro-arvores-e-rios.firebasestorage.app',
+  messagingSenderId: '51806426469',
+  appId: '1:51806426469:web:1ddec2fb7a279aff8a3d8c',
+};
+export const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
+
+// texto estável de um objeto (mesma ordem de chaves sempre), sem id e mod
+function texto(o) {
+  const limpo = {};
+  for (const k of Object.keys(o).sort()) if (k !== 'id' && k !== 'mod') limpo[k] = o[k];
+  return JSON.stringify(limpo);
+}
+const APAGADO = '<apagado>';
+
+// ctx = { lotes() (lista viva), chao (lista viva), proximoId(), aoMudar(), aoEstado(estado) }
+export async function criarNuvem(ctx) {
+  const [{ initializeApp }, A, F] = await Promise.all([
+    import(SDK + 'firebase-app.js'),
+    import(SDK + 'firebase-auth.js'),
+    import(SDK + 'firebase-firestore.js'),
+  ]);
+  const app = initializeApp(CONFIG);
+  const auth = A.getAuth(app);
+  const db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+
+  // o que já foi pra nuvem (texto de cada lote), e os lotes apagados aqui que ainda não subiram
+  let enviados = (await armazem.ler('nuvemEnviados')) || {};
+  let apagadosAqui = (await armazem.ler('nuvemApagados')) || {};
+  let chaoEnviado = (await armazem.ler('nuvemChao')) || null;
+  let chaoMod = (await armazem.ler('chaoMod')) || 0;
+  const guardarMarcas = () => Promise.all([
+    armazem.gravar('nuvemEnviados', enviados), armazem.gravar('nuvemApagados', apagadosAqui),
+    armazem.gravar('nuvemChao', chaoEnviado), armazem.gravar('chaoMod', chaoMod),
+  ]).catch(() => {});
+
+  // ---- marca a hora de cada mudança (roda a cada "salvar", com ou sem internet) ----
+  let vistos = new Map(ctx.lotes().map((l) => [l.codigo, texto(l)]));
+  let chaoVisto = JSON.stringify(ctx.chao);
+  function marcarLotes() {
+    const agora = Date.now();
+    const atuais = new Set();
+    for (const l of ctx.lotes()) {
+      atuais.add(l.codigo);
+      const t = texto(l);
+      if (vistos.get(l.codigo) !== t) { l.mod = agora; vistos.set(l.codigo, t); delete apagadosAqui[l.codigo]; }
+    }
+    for (const c of [...vistos.keys()]) if (!atuais.has(c)) { vistos.delete(c); if (enviados[c] && enviados[c] !== APAGADO) apagadosAqui[c] = agora; }
+  }
+  function marcarChao() {
+    const t = JSON.stringify(ctx.chao);
+    if (t !== chaoVisto) { chaoVisto = t; chaoMod = Date.now(); }
+  }
+
+  // ---- estado pra mostrar na tela ----
+  const estado = { usuario: null, pronto: false, pendentes: 0, erro: '' };
+  const avisa = () => ctx.aoEstado({ ...estado });
+
+  // ---- sobe o que mudou aqui ----
+  let enviando = Promise.resolve();
+  function subir() {
+    if (!estado.usuario || !estado.pronto) return;
+    enviando = enviando.then(async () => {
+      const lote = F.writeBatch(db);
+      let n = 0;
+      const novosEnviados = {};
+      for (const l of ctx.lotes()) {
+        const t = texto(l);
+        if (enviados[l.codigo] === t) continue;
+        if (!l.mod) l.mod = Date.now(); // lote antigo, sem hora: vale a de agora
+        lote.set(F.doc(db, 'lotes', l.codigo), { dados: t, mod: l.mod, apagado: false, especie: l.especie || '', qtd: l.qtd ?? null, situacao: l.situacao || '' });
+        novosEnviados[l.codigo] = t; n++;
+      }
+      for (const [c, mod] of Object.entries(apagadosAqui)) {
+        lote.set(F.doc(db, 'lotes', c), { dados: '', mod, apagado: true });
+        novosEnviados[c] = APAGADO; n++;
+      }
+      const tChao = JSON.stringify(ctx.chao);
+      if (chaoEnviado !== tChao) { lote.set(F.doc(db, 'chao', 'atual'), { dados: tChao, mod: chaoMod }); n++; }
+      if (!n) return;
+      Object.assign(enviados, novosEnviados);
+      apagadosAqui = {};
+      chaoEnviado = tChao;
+      guardarMarcas();
+      estado.pendentes++; avisa();
+      // sem internet, isto só termina quando a rede voltar (o Firebase guarda a fila)
+      lote.commit().then(() => { estado.erro = ''; }, (e) => { estado.erro = traduz(e); })
+        .finally(() => { estado.pendentes--; avisa(); });
+    });
+  }
+
+  // ---- desce o que mudou lá ----
+  function receberLotes(docs) {
+    let mudou = false;
+    const lista = ctx.lotes();
+    for (const d of docs) {
+      const c = d.id, r = d.data();
+      const tRemoto = r.apagado ? APAGADO : r.dados;
+      const local = lista.find((l) => l.codigo === c);
+      const tLocal = local ? texto(local) : apagadosAqui[c] ? APAGADO : undefined;
+      const base = enviados[c];
+      if (tRemoto === tLocal) { enviados[c] = tRemoto; delete apagadosAqui[c]; continue; }
+      const mudouAqui = tLocal !== base && tLocal !== undefined;
+      const mudouLa = tRemoto !== base;
+      const modLocal = local ? local.mod || 0 : apagadosAqui[c] || 0;
+      if (!mudouLa || (mudouAqui && modLocal >= (r.mod || 0))) continue; // fica o daqui (sobe depois)
+      // fica o de lá
+      if (r.apagado) {
+        if (local) lista.splice(lista.indexOf(local), 1);
+      } else {
+        const novo = JSON.parse(r.dados);
+        if (local) { for (const k of Object.keys(local)) if (k !== 'id') delete local[k]; Object.assign(local, novo, { mod: r.mod }); }
+        else lista.push({ ...novo, id: ctx.proximoId(), mod: r.mod });
+      }
+      enviados[c] = tRemoto; delete apagadosAqui[c];
+      vistos = new Map(lista.map((l) => [l.codigo, texto(l)]));
+      mudou = true;
+    }
+    return mudou;
+  }
+  function receberChao(r) {
+    if (!r) return false;
+    const tLocal = JSON.stringify(ctx.chao);
+    if (r.dados === tLocal) { chaoEnviado = r.dados; return false; }
+    const mudouAqui = tLocal !== chaoEnviado, mudouLa = r.dados !== chaoEnviado;
+    if (!mudouLa || (mudouAqui && chaoMod >= (r.mod || 0))) return false;
+    ctx.chao.splice(0, ctx.chao.length, ...JSON.parse(r.dados));
+    chaoEnviado = chaoVisto = r.dados; chaoMod = r.mod || 0;
+    return true;
+  }
+
+  // ---- escuta a nuvem enquanto estiver logado ----
+  let pararLotes = null, pararChao = null;
+  let chegouLotes = false, chegouChao = false;
+  function ficarPronto() {
+    if (estado.pronto || !chegouLotes || !chegouChao) return;
+    estado.pronto = true; avisa();
+    subir();
+  }
+  function escutar() {
+    chegouLotes = chegouChao = false;
+    pararLotes = F.onSnapshot(F.collection(db, 'lotes'), { includeMetadataChanges: true }, (snap) => {
+      if (snap.metadata.fromCache && !estado.pronto) return; // espera a primeira resposta de verdade do servidor
+      // na primeira resposta do servidor olha TODOS os lotes; depois, só os que mudaram
+      const docs = (chegouLotes ? snap.docChanges().filter((ch) => ch.type !== 'removed').map((ch) => ch.doc) : snap.docs)
+        .filter((d) => !d.metadata.hasPendingWrites);
+      if (receberLotes(docs)) ctx.aoMudar();
+      guardarMarcas();
+      chegouLotes = true; ficarPronto();
+    }, (e) => { estado.erro = traduz(e); avisa(); });
+    pararChao = F.onSnapshot(F.doc(db, 'chao', 'atual'), { includeMetadataChanges: true }, (snap) => {
+      if (snap.metadata.fromCache && !estado.pronto) return;
+      if (!snap.metadata.hasPendingWrites && receberChao(snap.data())) ctx.aoMudar();
+      chegouChao = true; ficarPronto();
+    }, (e) => { estado.erro = traduz(e); avisa(); });
+  }
+  A.onAuthStateChanged(auth, (u) => {
+    if (pararLotes) { pararLotes(); pararChao(); pararLotes = pararChao = null; }
+    estado.usuario = u ? (u.email || 'conectado') : null;
+    estado.pronto = false; estado.erro = '';
+    avisa();
+    if (u) escutar();
+  });
+
+  function traduz(e) {
+    const c = (e && e.code) || '';
+    if (c.includes('permission-denied')) return 'Essa conta não tem permissão de gravar.';
+    if (c.includes('popup-blocked')) return 'O celular bloqueou a janela do Google. Tente de novo.';
+    if (c.includes('popup-closed') || c.includes('cancelled-popup')) return '';
+    if (c.includes('network')) return 'Sem internet agora.';
+    return 'Erro na nuvem: ' + (c || (e && e.message) || 'desconhecido');
+  }
+
+  return {
+    // chamado pelo app toda vez que salva
+    salvouLotes() { marcarLotes(); guardarMarcas(); subir(); },
+    salvouChao() { marcarChao(); guardarMarcas(); subir(); },
+    async entrar() {
+      try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); } catch (e) { estado.erro = traduz(e); avisa(); }
+    },
+    async sair() { await A.signOut(auth); },
+    estado: () => ({ ...estado }),
+  };
+}
