@@ -8,7 +8,7 @@ import { criarTelas } from './telas.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v11'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v12'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);

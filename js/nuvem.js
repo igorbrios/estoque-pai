@@ -192,6 +192,7 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
       chegouChao = true; ficarPronto();
     }, (e) => { estado.erro = traduz(e); avisa(); });
   }
+  A.getRedirectResult(auth).catch((e) => { estado.erro = traduz(e); avisa(); });
   A.onAuthStateChanged(auth, (u) => {
     if (pararLotes) { pararLotes(); pararChao(); pararLotes = pararChao = null; }
     estado.usuario = u ? (u.email || 'conectado') : null;
@@ -209,7 +210,7 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
       ? 'A janela do Google fechou. No app instalado isso acontece: abra igorbrios.github.io/estoque-pai no Chrome e entre por lá uma vez.'
       : 'A janela do Google fechou antes de terminar. Tente de novo.';
     if (c.includes('network')) return 'Sem internet agora.';
-    return 'Erro na nuvem: ' + (c || (e && e.message) || 'desconhecido');
+    return 'Erro na nuvem: ' + (c || 'desconhecido') + (e && e.message && !String(e.message).includes(c) ? ' · ' + String(e.message).slice(0, 120) : '');
   }
 
   return {
@@ -218,7 +219,16 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
     salvouChao() { marcarChao(); guardarMarcas(); subir(); },
     async entrar() {
       estado.erro = ''; avisa();
-      try { await A.signInWithPopup(auth, new A.GoogleAuthProvider()); } catch (e) { estado.erro = traduz(e); avisa(); }
+      try {
+        await A.signInWithPopup(auth, new A.GoogleAuthProvider());
+      } catch (e) {
+        const c = (e && e.code) || '';
+        // a janelinha não funcionou neste navegador: entra indo para a página do Google e voltando
+        if (c.includes('internal-error') || c.includes('popup-blocked') || c.includes('operation-not-supported')) {
+          try { await A.signInWithRedirect(auth, new A.GoogleAuthProvider()); return; } catch (e2) { e = e2; }
+        }
+        estado.erro = traduz(e); avisa();
+      }
     },
     async sair() { await A.signOut(auth); },
     estado: () => ({ ...estado }),
