@@ -3,6 +3,8 @@
 //
 // Na nuvem:  lotes/{codigo} = { dados (o lote em texto), mod, apagado, especie, qtd, situacao }
 //            chao/atual     = { dados, mod }
+//            config/precos  = { dados, mod }   (preço por espécie + embalagem)
+//            vitrine/catalogo = { dados, atualizado }  (cópia LIMPA pro site do cliente: a única coisa que o público lê)
 // Quem pode ler e gravar é decidido pelas REGRAS no console do Firebase (só a conta do Igor).
 //
 // Como junta os dados (sem perder nada): para cada lote, compara com o que foi enviado da última vez.
@@ -28,7 +30,7 @@ function texto(o) {
 }
 const APAGADO = '<apagado>';
 
-// ctx = { lotes() (lista viva), chao (lista viva), proximoId(), aoMudar(), aoEstado(estado) }
+// ctx = { lotes() (lista viva), chao (lista viva), precos (objeto vivo), vitrine() (itens públicos), proximoId(), aoMudar(), aoEstado(estado) }
 export async function criarNuvem(ctx) {
   const [{ initializeApp }, A, F] = await Promise.all([
     import(SDK + 'firebase-app.js'),
@@ -44,14 +46,19 @@ export async function criarNuvem(ctx) {
   let apagadosAqui = (await armazem.ler('nuvemApagados')) || {};
   let chaoEnviado = (await armazem.ler('nuvemChao')) || null;
   let chaoMod = (await armazem.ler('chaoMod')) || 0;
+  let precosEnviado = (await armazem.ler('nuvemPrecos')) || null;
+  let precosMod = (await armazem.ler('precosMod')) || 0;
   const guardarMarcas = () => Promise.all([
     armazem.gravar('nuvemEnviados', enviados), armazem.gravar('nuvemApagados', apagadosAqui),
     armazem.gravar('nuvemChao', chaoEnviado), armazem.gravar('chaoMod', chaoMod),
+    armazem.gravar('nuvemPrecos', precosEnviado), armazem.gravar('precosMod', precosMod),
   ]).catch(() => {});
 
   // ---- marca a hora de cada mudança (roda a cada "salvar", com ou sem internet) ----
   let vistos = new Map(ctx.lotes().map((l) => [l.codigo, texto(l)]));
   let chaoVisto = JSON.stringify(ctx.chao);
+  const tPrecos = () => texto(ctx.precos); // chaves em ordem
+  let precosVisto = tPrecos();
   function marcarLotes() {
     const agora = Date.now();
     const atuais = new Set();
@@ -65,6 +72,10 @@ export async function criarNuvem(ctx) {
   function marcarChao() {
     const t = JSON.stringify(ctx.chao);
     if (t !== chaoVisto) { chaoVisto = t; chaoMod = Date.now(); }
+  }
+  function marcarPrecos() {
+    const t = tPrecos();
+    if (t !== precosVisto) { precosVisto = t; precosMod = Date.now(); }
   }
 
   // ---- estado pra mostrar na tela ----
@@ -92,8 +103,11 @@ export async function criarNuvem(ctx) {
       }
       const tChao = JSON.stringify(ctx.chao);
       if (chaoEnviado !== tChao) { if (!chaoMod) chaoMod = Date.now(); lote.set(F.doc(db, 'chao', 'atual'), { dados: tChao, mod: chaoMod }); n++; }
+      const tP = tPrecos();
+      if (precosEnviado !== tP) { if (!precosMod) precosMod = Date.now(); lote.set(F.doc(db, 'config', 'precos'), { dados: tP, mod: precosMod }); n++; }
       if (!n) return;
-      const porCima = Object.keys(novosEnviados).filter((c) => enviados[c] !== undefined).length + (chaoEnviado !== null && chaoEnviado !== tChao ? 1 : 0);
+      const porCima = Object.keys(novosEnviados).filter((c) => enviados[c] !== undefined).length + (chaoEnviado !== null && chaoEnviado !== tChao ? 1 : 0)
+        + (precosEnviado !== null && precosEnviado !== tP ? 1 : 0);
       if (porCima > 10 && !confirm(`☁️ Este celular vai SUBSTITUIR ${porCima} coisas que já estão na nuvem.
 
 Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
@@ -103,6 +117,7 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
       Object.assign(enviados, novosEnviados);
       apagadosAqui = {};
       chaoEnviado = tChao;
+      precosEnviado = tP;
       guardarMarcas();
       estado.pendentes++; avisa();
       // sem internet, isto só termina quando a rede voltar (o Firebase guarda a fila)
@@ -153,9 +168,41 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
     return true;
   }
 
+  // preços: mesma regra do chão (aparelho que nunca sincronizou recebe; empate = nuvem)
+  function receberPrecos(r) {
+    if (!r) return false;
+    const tLocal = tPrecos();
+    if (r.dados === tLocal) { precosEnviado = r.dados; return false; }
+    const mudouAqui = tLocal !== precosEnviado, mudouLa = r.dados !== precosEnviado;
+    if (precosEnviado !== null && (!mudouLa || (mudouAqui && precosMod > (r.mod || 0)))) return false;
+    for (const k of Object.keys(ctx.precos)) delete ctx.precos[k];
+    Object.assign(ctx.precos, JSON.parse(r.dados));
+    precosEnviado = precosVisto = r.dados; precosMod = r.mod || 0;
+    return true;
+  }
+
+  // ---- vitrine: refeita a partir dos lotes, só depois de juntar com a nuvem ----
+  // Compara com o que ESTÁ na nuvem: se alguém apagar ou mexer, o app grava de novo.
+  let vitrineLa = undefined, tVitrine = 0;
+  const vitrine = { quando: 0, itens: 0 };
+  function publicarVitrine() {
+    clearTimeout(tVitrine);
+    tVitrine = setTimeout(() => {
+      if (!estado.usuario || !estado.pronto || vitrineLa === undefined) return;
+      const itens = ctx.vitrine();
+      const t = JSON.stringify({ versao: 1, itens });
+      vitrine.itens = itens.length;
+      if (t === vitrineLa) return;
+      vitrineLa = t;
+      const b = F.writeBatch(db);
+      b.set(F.doc(db, 'vitrine', 'catalogo'), { dados: t, atualizado: Date.now() });
+      b.commit().then(() => { vitrine.quando = Date.now(); avisa(); }, (e) => { estado.erro = traduz(e); avisa(); });
+    }, 1500);
+  }
+
   // ---- escuta a nuvem enquanto estiver logado ----
-  let pararLotes = null, pararChao = null;
-  let chegouLotes = false, chegouChao = false;
+  let pararLotes = null, pararChao = null, pararPrecos = null, pararVitrine = null;
+  let chegouLotes = false, chegouChao = false, chegouPrecos = false;
   let nuvemNoInicio = null, chaoNoInicio = null;
   async function copiaDoDia() {
     const hoje = new Date().toISOString().slice(0, 10);
@@ -168,13 +215,14 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
     } catch {}
   }
   async function ficarPronto() {
-    if (estado.pronto || !chegouLotes || !chegouChao) return;
+    if (estado.pronto || !chegouLotes || !chegouChao || !chegouPrecos) return;
     estado.pronto = true; avisa();
     await copiaDoDia();
     subir();
+    publicarVitrine();
   }
   function escutar() {
-    chegouLotes = chegouChao = false;
+    chegouLotes = chegouChao = chegouPrecos = false; vitrineLa = undefined;
     pararLotes = F.onSnapshot(F.collection(db, 'lotes'), { includeMetadataChanges: true }, (snap) => {
       if (snap.metadata.fromCache && !estado.pronto) return; // espera a primeira resposta de verdade do servidor
       // na primeira resposta do servidor olha TODOS os lotes; depois, só os que mudaram
@@ -183,6 +231,7 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
       if (!chegouLotes) nuvemNoInicio = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
       if (receberLotes(docs)) ctx.aoMudar();
       guardarMarcas();
+      publicarVitrine();
       chegouLotes = true; ficarPronto();
     }, (e) => { estado.erro = traduz(e); avisa(); });
     pararChao = F.onSnapshot(F.doc(db, 'chao', 'atual'), { includeMetadataChanges: true }, (snap) => {
@@ -191,10 +240,22 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
       if (!snap.metadata.hasPendingWrites && receberChao(snap.data())) ctx.aoMudar();
       chegouChao = true; ficarPronto();
     }, (e) => { estado.erro = traduz(e); avisa(); });
+    pararPrecos = F.onSnapshot(F.doc(db, 'config', 'precos'), { includeMetadataChanges: true }, (snap) => {
+      if (snap.metadata.fromCache && !estado.pronto) return;
+      if (!snap.metadata.hasPendingWrites && receberPrecos(snap.data())) { ctx.aoMudar(); guardarMarcas(); }
+      chegouPrecos = true; ficarPronto(); publicarVitrine();
+    }, (e) => { estado.erro = traduz(e); avisa(); });
+    pararVitrine = F.onSnapshot(F.doc(db, 'vitrine', 'catalogo'), (snap) => {
+      if (snap.metadata.hasPendingWrites) return;
+      const r = snap.data();
+      vitrineLa = r ? r.dados : '';
+      if (r && r.atualizado) vitrine.quando = r.atualizado;
+      publicarVitrine();
+    }, (e) => { estado.erro = traduz(e); avisa(); });
   }
   A.getRedirectResult(auth).catch((e) => { estado.erro = traduz(e); avisa(); });
   A.onAuthStateChanged(auth, (u) => {
-    if (pararLotes) { pararLotes(); pararChao(); pararLotes = pararChao = null; }
+    if (pararLotes) { pararLotes(); pararChao(); pararPrecos(); pararVitrine(); pararLotes = pararChao = pararPrecos = pararVitrine = null; }
     estado.usuario = u ? (u.email || 'conectado') : null;
     estado.pronto = false; estado.erro = '';
     avisa();
@@ -215,8 +276,10 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
 
   return {
     // chamado pelo app toda vez que salva
-    salvouLotes() { marcarLotes(); guardarMarcas(); subir(); },
+    salvouLotes() { marcarLotes(); guardarMarcas(); subir(); publicarVitrine(); },
     salvouChao() { marcarChao(); guardarMarcas(); subir(); },
+    salvouPrecos() { marcarPrecos(); guardarMarcas(); subir(); publicarVitrine(); },
+    vitrine: () => ({ ...vitrine }),
     async entrar() {
       estado.erro = ''; avisa();
       try {

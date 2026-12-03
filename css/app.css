@@ -129,3 +129,18 @@ header button.on { background: #ffd400; color: #111; }
 .menu .versao { text-align: center; font-size: 12px; color: #777; padding: 6px; }
 .menu button:disabled { color: #888; }
 .btn.grande-acao { width: 100%; min-height: 60px; font-size: 19px; margin: 10px 0 2px; }
+
+/* vitrine: preços e botão na ficha */
+.p-esp { border: 2px solid #111; border-radius: 12px; padding: 8px 10px; margin: 10px 0; }
+.p-esp h4 { margin: 0 0 4px; font-size: 18px; }
+.p-linha { display: grid; grid-template-columns: 64px 1fr 110px; gap: 8px; align-items: center; padding: 4px 0; }
+.p-linha b { font-size: 16px; }
+.p-linha small { font-size: 13px; color: #444; line-height: 1.3; }
+.folha .p-linha input { height: 50px; font-size: 18px; }
+.folha .p-linha input.vazio { border-color: #e07a00; background: #fff6ea; }
+.vitrine-sw { width: 100%; min-height: 52px; margin: 8px 0 4px; border: 2px solid #bbb; border-radius: 12px; background: #fff; font-size: 16px; font-weight: 800; color: #555; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
+.vitrine-sw .tg { width: 52px; height: 30px; border-radius: 15px; background: #bbb; position: relative; flex: none; }
+.vitrine-sw .tg::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 12px; background: #fff; transition: left .15s; }
+.vitrine-sw.on { border-color: #1b5e20; color: #1b5e20; }
+.vitrine-sw.on .tg { background: #1b5e20; }
+.vitrine-sw.on .tg::after { left: 25px; }

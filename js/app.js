@@ -5,10 +5,11 @@ import { SITUACAO, aMedir, diametro, textoEmbalagemCurto, lerPlanilha, juntarPla
 import { PLANILHA_INICIAL } from './planilha-inicial.js';
 import { CHAO_BASE, VERSAO_BASE } from './chao-base.js';
 import { criarTelas } from './telas.js';
+import { montarVitrine, telaPrecos } from './vitrine.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v12'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v13'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -18,12 +19,14 @@ const chao = (await armazem.ler('chao')) || [];
 let lotes = (await armazem.ler('lotes')) || [];
 const vista = (await armazem.ler('vista')) || null;
 let ultimoBackup = (await armazem.ler('ultimoBackup')) || null;
+const precos = (await armazem.ler('precos')) || {}; // espécie + embalagem → reais (ver vitrine.js)
 
 const erroGuardar = () => toast('⚠ Não consegui guardar. Tente de novo.');
 // salva no celular; se a nuvem estiver ligada, ela marca a hora da mudança e sobe quando tiver rede
 let nuvem = null, estadoNuvem = null;
 function salvarChao(c) { nuvem?.salvouChao(); resumo(); return armazem.gravar('chao', c).catch(erroGuardar); }
 function salvarLotes() { nuvem?.salvouLotes(); resumo(); return armazem.gravar('lotes', lotes).catch(erroGuardar); }
+function salvarPrecos() { nuvem?.salvouPrecos(); return armazem.gravar('precos', precos).catch(erroGuardar); }
 
 let modo = 'ver'; // 'ver' | 'chao' | 'colocar'
 
@@ -158,6 +161,7 @@ function abrirMenu() {
     : !n?.usuario ? '<button data-a="entrar">☁️ Guardar na nuvem<small>Entrar com a conta Google</small></button>'
     : `<button data-a="sair">☁️ Nuvem ligada<small>${esc(n.usuario)} · ${n.erro ? '⚠ ' + esc(n.erro) : n.pendentes || !n.pronto ? '⏳ esperando internet' : '✓ tudo salvo'}</small></button>`;
   $('menu').innerHTML = `${nuvemBtn}
+    <button data-a="precos">💲 Preços<small>O que o cliente vê na vitrine</small></button>
     <button data-a="importar">📥 Importar planilha<small>Arquivo .csv do celular (Downloads, Drive)</small></button>
     <button data-a="backup">💾 Salvar backup<small>Último backup: ${quando}</small></button>
     <button data-a="restaurar">♻️ Restaurar backup<small>Volta tudo como estava no arquivo</small></button>
@@ -170,11 +174,12 @@ $('menu').onclick = async (e) => {
   fecharMenu();
   if (modo !== 'ver') setModo('ver');
   if (a === 'importar') $('arqCsv').click();
+  if (a === 'precos') abrirPrecos();
   if (a === 'entrar') nuvem.entrar();
   if (a === 'sair' && confirm('Desligar a nuvem neste celular?\nOs dados continuam aqui, mas param de subir.')) nuvem.sair();
   if (a === 'restaurar') $('arqBackup').click();
   if (a === 'backup') {
-    const r = await salvarBackup({ chao, lotes }).catch(() => null);
+    const r = await salvarBackup({ chao, lotes, precos }).catch(() => null);
     if (!r) return;
     ultimoBackup = new Date().toISOString();
     armazem.gravar('ultimoBackup', ultimoBackup).catch(() => {});
@@ -236,12 +241,24 @@ $('arqBackup').onchange = async (e) => {
     b.lotes.forEach((l) => { l.mod = agora; });
     await armazem.gravar('chao', b.chao);
     await armazem.gravar('chaoMod', agora);
+    if (b.precos) { await armazem.gravar('precos', b.precos); await armazem.gravar('precosMod', agora); }
     await armazem.gravar('lotes', b.lotes);
     location.reload();
   } catch (err) {
     toast('⚠ ' + err.message);
   }
 };
+
+// ---------- preços da vitrine ----------
+function estadoVitrine() {
+  const n = estadoNuvem, v = nuvem?.vitrine();
+  if (!n?.usuario) return '⚠ A vitrine só atualiza com a nuvem ligada (☰ → Guardar na nuvem)';
+  if (!n.pronto) return '⏳ Esperando a nuvem para atualizar a vitrine';
+  return v?.quando ? `🌐 Vitrine atualizada ${new Date(v.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : '🌐 Vitrine: atualizando…';
+}
+function abrirPrecos() {
+  telaPrecos({ folha: $('folha'), lotes: () => lotes, precos, salvarPrecos, estadoVitrine, fechar: () => telas.fechar() });
+}
 
 // ---------- aviso rápido ----------
 let tToast = 0;
@@ -292,10 +309,13 @@ import('./nuvem.js')
   .then((m) => m.criarNuvem({
     lotes: () => lotes,
     chao,
+    precos,
+    vitrine: () => montarVitrine(lotes, precos),
     proximoId: () => proximoId(lotes),
     aoMudar: () => { // chegou mudança da nuvem
       armazem.gravar('lotes', lotes).catch(() => {});
       armazem.gravar('chao', chao).catch(() => {});
+      armazem.gravar('precos', precos).catch(() => {});
       mapa.setChao(chao);
       atualizarMapa();
     },

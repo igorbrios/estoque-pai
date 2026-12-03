@@ -1,9 +1,9 @@
 // BACKUP: um arquivo .json com tudo (chão + lotes). Fica com você (WhatsApp, Drive…), nunca no GitHub.
 
-export async function salvarBackup({ chao, lotes }) {
+export async function salvarBackup({ chao, lotes, precos }) {
   const hoje = new Date();
   const dia = hoje.toISOString().slice(0, 10);
-  const dados = { app: 'viveiro-do-pai', versao: 1, criado: hoje.toISOString(), chao, lotes };
+  const dados = { app: 'viveiro-do-pai', versao: 1, criado: hoje.toISOString(), chao, lotes, precos };
   const nome = `viveiro-backup-${dia}.json`;
   const arquivo = new File([JSON.stringify(dados)], nome, { type: 'application/json' });
 

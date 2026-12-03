@@ -61,6 +61,7 @@ export function criarTelas(ctx) {
         <div><small>Altura</small><b>${esc(textoAltura(l))}</b></div>
         <div><small>Quantidade</small><b>${l.qtd ?? '<span class="vermelho">⚠ ?</span>'}</b></div>
       </div>
+      ${(l.situacao || 'venda') === 'venda' ? `<button class="vitrine-sw${l.vitrine === false ? '' : ' on'}" data-a="vitrine">🌐 Mostrar na vitrine <span class="tg"></span></button>` : ''}
       ${alerta}
       ${l.contorno ? `<div class="f-onde">📍 ${esc(onde(cx, cy, ctx.chao))}</div>` : ''}
       ${espaco}
@@ -75,6 +76,7 @@ export function criarTelas(ctx) {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'fechar') fechar();
       if (a === 'corrigir') formulario(id);
+      if (a === 'vitrine') { if (l.vitrine === false) delete l.vitrine; else l.vitrine = false; ctx.salvar(); ficha(id); }
       if (a === 'conferido') { l.conferir = []; ctx.salvar(); ctx.toast(`✓ ${l.codigo} conferido`); ficha(id); }
       if (a === 'colocar' || a === 'mudar') colocar(id, { sozinho: true });
       if (a === 'tirar' && confirm(`Tirar ${l.codigo} ${l.especie} do mapa?\nEle volta pra bandeja 📦 (não apaga nada).`)) {
