@@ -26,10 +26,12 @@ export function criarTelas(ctx) {
     folha.className = 'folha on' + (alta ? ' alta' : '');
     folha.innerHTML = html;
     folha.scrollTop = 0;
+    folha.onkeydown = null; // cada tela põe o seu
   };
   function fechar() {
     folha.className = 'folha';
     folha.onclick = null;
+    folha.onkeydown = null;
     ctx.mapa.selecionar(null);
   }
 
@@ -233,6 +235,10 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
         : '<button class="btn" data-a="bandeja">📦 Só guardar</button><button class="btn verde" data-a="colocar">📍 Colocar no mapa</button>'}
       </div>`, true);
 
+    // PC: Enter num campo salva (só no Corrigir; lote novo escolhe se guarda ou coloca no mapa)
+    folha.onkeydown = (e) => {
+      if (e.key === 'Enter' && l && e.target.tagName === 'INPUT' && e.target.id !== 'fOutra') { e.preventDefault(); folha.querySelector('[data-a="salvar"]').click(); }
+    };
     folha.onclick = (e) => {
       const emb = e.target.closest('[data-e]');
       if (emb) { const v = +emb.dataset.e; marcadas.has(v) ? marcadas.delete(v) : marcadas.add(v); emb.classList.toggle('on'); return; }

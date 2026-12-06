@@ -13,7 +13,7 @@ header button.quad { font-size: 22px; padding: 0; }
 .modo-chao header #bChao { background: #1b5e20; }
 .modo-chao header .quad { background: #111; }
 
-#area { flex: 1; position: relative; overflow: hidden; }
+#area { flex: 1; position: relative; overflow: hidden; overflow: clip; } /* clip: nem o foco num campo consegue rolar a tela */
 #mapa { position: absolute; inset: 0; }
 .aviso { position: absolute; top: 8px; left: 8px; right: 8px; background: rgba(17,17,17,.92); color: #fff; padding: 8px 12px; border-radius: 10px; font-size: 14px; line-height: 1.3; pointer-events: none; }
 .aviso b { color: #ffd400; }
@@ -160,3 +160,14 @@ header button.on { background: #ffd400; color: #111; }
 .f-precos.edit label.vazio { background: #fff6ea; border-color: #e07a00; }
 .folha .f-precos.edit input { height: 32px; border: 0; background: transparent; padding: 0; font-size: 20px; font-weight: 800; }
 .folha .p-min input { width: 70px; height: 40px; font-size: 18px; font-weight: 800; display: inline-block; margin: 4px 4px 0; text-align: center; }
+
+/* ---------- PC e tablet deitado: mapa na tela toda, folhas num painel à direita ---------- */
+@media (min-width: 900px) {
+  .app { max-width: none; }
+  .folha, .modo-colocar .folha, .folha.alta { top: 0; bottom: 0; left: auto; right: 0; width: 400px; max-height: none; border-radius: 0; border-left: 2px solid #111;
+    box-shadow: -6px 0 24px rgba(0,0,0,.2); transform: translateX(105%); padding: 12px 16px 16px; }
+  .folha.on { transform: none; }
+  .folha .alca { display: none; }
+  .aviso, .toast { right: auto; width: min(560px, calc(100% - 430px)); }
+  .menu { z-index: 8; }
+}

@@ -99,6 +99,14 @@ export function telaPrecos(ctx) {
     };
   });
   // "Sem preço": o lote sai da lista quando você termina ele (varejo preenchido e foi pra outro lote)
+  // PC: Enter grava e pula pro próximo campo (Tab também pula)
+  f.onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    const campos = [...f.querySelectorAll('input')];
+    const prox = campos[campos.indexOf(e.target) + 1];
+    if (prox) prox.focus(); else e.target.blur();
+  };
   f.onfocusout = (e) => {
     const linha = e.target.closest?.('[data-l]');
     if (!linha || filtro !== 'sem' || linha.contains(e.relatedTarget)) return;

@@ -9,7 +9,7 @@ import { montarVitrine, telaPrecos } from './vitrine.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v15'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v16'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -132,7 +132,9 @@ $('bTudo').onclick = () => mapa.enquadrar();
 $('bBandeja').onclick = () => telas.bandeja();
 $('bNovo').onclick = () => telas.formulario();
 // ao digitar, o navegador às vezes rola a tela pra mostrar o campo: depois, volta tudo pro lugar
-$('area').addEventListener('focusout', () => { $('area').scrollTop = 0; document.querySelector('.app').scrollTop = 0; });
+const voltarTela = () => { $('area').scrollTop = 0; $('area').scrollLeft = 0; document.querySelector('.app').scrollTop = 0; };
+$('area').addEventListener('focusout', voltarTela);
+$('area').addEventListener('scroll', voltarTela); // a tela nunca rola: só o mapa anda
 
 // ---------- cabeçalho ----------
 function resumo() {
