@@ -10,7 +10,7 @@ import { montarVitrine, telaPrecos } from './vitrine.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v17'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v18'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -38,7 +38,8 @@ const mapa = criarMapa($('mapa'), {
   vista,
   margemTopo: 60,
   diametro,
-  classe: (l) => (aMedir(l) ? 'medir' : 'st-' + (l.situacao || 'venda')),
+  // à venda: azul = já tem preço de varejo, verde = ainda sem preço
+  classe: (l) => (aMedir(l) ? 'medir' : 'st-' + (l.situacao || 'venda') + ((l.situacao || 'venda') === 'venda' && l.varejo > 0 ? ' com-preco' : '')),
   soEtiquetaSelecionada: true, // o nome só aparece no lote tocado
   etiqueta: (l, nivel) => {
     const nome = nivel === 'perto' ? l.especie : curto(l.especie);
@@ -290,7 +291,7 @@ function estadoVitrine() {
   return v?.quando ? `🌐 Vitrine atualizada ${new Date(v.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : '🌐 Vitrine: atualizando…';
 }
 function abrirPrecos(voltando = false) {
-  telaPrecos({ folha: $('folha'), lotes: soLotes, config: precos, salvarLotes, salvarConfig: salvarPrecos, estadoVitrine, toast, fechar: () => telas.fechar(), irAoLote }, voltando);
+  telaPrecos({ folha: $('folha'), lotes: soLotes, config: precos, salvarLotes: () => { salvarLotes(); atualizarMapa(); }, salvarConfig: salvarPrecos, estadoVitrine, toast, fechar: () => telas.fechar(), irAoLote }, voltando);
 }
 // Da lista de preços: leva o mapa até o lote. PC: a lista fica aberta ao lado. Celular: abre a ficha, com botão pra voltar.
 const telaLarga = () => matchMedia('(min-width: 900px)').matches;
