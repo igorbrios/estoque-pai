@@ -8,9 +8,10 @@ import { CHAO_BASE, VERSAO_BASE } from './chao-base.js';
 import { criarTelas } from './telas.js';
 import { montarVitrine, telaPrecos } from './vitrine.js';
 import { salvarBackup, lerBackup } from './backup.js';
+import { exportarPlanilha } from './planilha.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v18'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v19'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -195,6 +196,7 @@ function abrirMenu() {
     : `<button data-a="sair">☁️ Nuvem ligada<small>${esc(n.usuario)} · ${n.erro ? '⚠ ' + esc(n.erro) : n.pendentes || !n.pronto ? '⏳ esperando internet' : '✓ tudo salvo'}</small></button>`;
   $('menu').innerHTML = `${nuvemBtn}
     <button data-a="precos">💲 Preços<small>Varejo e atacado de cada lote</small></button>
+    <button data-a="exportar">📊 Exportar planilha<small>Estoque completo: mudas e valores (.xlsx)</small></button>
     <button data-a="importar">📥 Importar planilha<small>Arquivo .csv do celular (Downloads, Drive)</small></button>
     <button data-a="backup">💾 Salvar backup<small>Último backup: ${quando}</small></button>
     <button data-a="restaurar">♻️ Restaurar backup<small>Volta tudo como estava no arquivo</small></button>
@@ -211,6 +213,12 @@ $('menu').onclick = async (e) => {
   if (a === 'entrar') nuvem.entrar();
   if (a === 'sair' && confirm('Desligar a nuvem neste celular?\nOs dados continuam aqui, mas param de subir.')) nuvem.sair();
   if (a === 'restaurar') $('arqBackup').click();
+  if (a === 'exportar') {
+    try {
+      const r = await exportarPlanilha(lotes, chao);
+      if (r) toast(`📊 Planilha ${r.como}: ${r.nome}`);
+    } catch (err) { toast('⚠ Não consegui fazer a planilha: ' + err.message); }
+  }
   if (a === 'backup') {
     const r = await salvarBackup({ chao, lotes, precos }).catch(() => null);
     if (!r) return;
