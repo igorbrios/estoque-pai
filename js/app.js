@@ -9,7 +9,7 @@ import { montarVitrine, telaPrecos } from './vitrine.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v13'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v14'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -19,7 +19,7 @@ const chao = (await armazem.ler('chao')) || [];
 let lotes = (await armazem.ler('lotes')) || [];
 const vista = (await armazem.ler('vista')) || null;
 let ultimoBackup = (await armazem.ler('ultimoBackup')) || null;
-const precos = (await armazem.ler('precos')) || {}; // espécie + embalagem → reais (ver vitrine.js)
+const precos = (await armazem.ler('precos')) || {}; // ajustes da vitrine: { atacadoMin } (o preço fica em cada lote)
 
 const erroGuardar = () => toast('⚠ Não consegui guardar. Tente de novo.');
 // salva no celular; se a nuvem estiver ligada, ela marca a hora da mudança e sobe quando tiver rede
@@ -161,7 +161,7 @@ function abrirMenu() {
     : !n?.usuario ? '<button data-a="entrar">☁️ Guardar na nuvem<small>Entrar com a conta Google</small></button>'
     : `<button data-a="sair">☁️ Nuvem ligada<small>${esc(n.usuario)} · ${n.erro ? '⚠ ' + esc(n.erro) : n.pendentes || !n.pronto ? '⏳ esperando internet' : '✓ tudo salvo'}</small></button>`;
   $('menu').innerHTML = `${nuvemBtn}
-    <button data-a="precos">💲 Preços<small>O que o cliente vê na vitrine</small></button>
+    <button data-a="precos">💲 Preços<small>Varejo e atacado de cada lote</small></button>
     <button data-a="importar">📥 Importar planilha<small>Arquivo .csv do celular (Downloads, Drive)</small></button>
     <button data-a="backup">💾 Salvar backup<small>Último backup: ${quando}</small></button>
     <button data-a="restaurar">♻️ Restaurar backup<small>Volta tudo como estava no arquivo</small></button>
@@ -257,7 +257,7 @@ function estadoVitrine() {
   return v?.quando ? `🌐 Vitrine atualizada ${new Date(v.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : '🌐 Vitrine: atualizando…';
 }
 function abrirPrecos() {
-  telaPrecos({ folha: $('folha'), lotes: () => lotes, precos, salvarPrecos, estadoVitrine, fechar: () => telas.fechar() });
+  telaPrecos({ folha: $('folha'), lotes: () => lotes, config: precos, salvarLotes, salvarConfig: salvarPrecos, estadoVitrine, toast, fechar: () => telas.fechar() });
 }
 
 // ---------- aviso rápido ----------

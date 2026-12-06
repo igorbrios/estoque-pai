@@ -42,6 +42,18 @@ export function textoAltura(l) {
   return `${num(l.altMin)}–${num(l.altMax)} m`;
 }
 
+// ---------- preço (por muda, em reais) ----------
+// lote.varejo e lote.atacado: número em reais, ou ausente = sem preço ("Consulte" na vitrine)
+export const textoReais = (n) => (typeof n === 'number' && n > 0 ? 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'R$ —');
+export const valorReais = (n) => (typeof n === 'number' && n > 0 ? n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
+// aceita "16", "16,5", "R$ 1.250,00", "16.50"
+export function lerReais(t) {
+  const s = String(t || '').replace(/[^\d,.]/g, '');
+  if (!s) return null;
+  const n = parseFloat(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+}
+
 // ---------- tamanho no mapa ----------
 // Diâmetro da embalagem vista de cima (m): 1 L ≈ 11 cm, 5 L ≈ 20 cm, 20 L ≈ 35 cm.
 export const diametroLitros = (litros) => 0.11 * Math.pow(Math.max(0.3, litros || 1), 0.38);

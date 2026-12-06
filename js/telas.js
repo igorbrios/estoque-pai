@@ -5,7 +5,7 @@
 import { onde, area } from './mapa/geometria.js';
 import {
   SITUACAO, EMBALAGENS_COMUNS, aMedir, textoEmbalagem, textoAltura, contornoEm, centroDe,
-  colsPadrao, proximoCodigo, proximoId, enfileirar,
+  colsPadrao, proximoCodigo, proximoId, enfileirar, textoReais, valorReais, lerReais,
 } from './lotes.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -51,7 +51,10 @@ export function criarTelas(ctx) {
       <div class="alca"></div>
       <div class="f-topo">
         <div class="f-tit"><span class="cod">${esc(l.codigo)}</span><h2 style="display:inline">${esc(l.especie)}</h2>
-          ${l.cientifico ? `<div class="cientifico">${esc(l.cientifico)}</div>` : ''}</div>
+          <div class="f-precos" data-a="corrigir" role="button" aria-label="Mudar o preço">
+            <div class="${l.varejo ? '' : 'vazio'}"><small>💲 Varejo (unidade)</small><b>${textoReais(l.varejo)}</b></div>
+            <div class="${l.atacado ? '' : 'vazio'}"><small>📦 Atacado (unidade)</small><b>${textoReais(l.atacado)}</b></div>
+          </div></div>
         <button class="f-fechar" data-a="fechar" aria-label="Fechar">✕</button>
       </div>
       ${l.contorno ? '<button class="btn verde grande-acao" data-a="mudar">📍 Mudar de lugar</button>' : '<button class="btn verde grande-acao" data-a="colocar">📍 Colocar no mapa</button>'}
@@ -210,7 +213,10 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
         <button class="f-fechar" data-a="fechar" aria-label="Fechar">✕</button></div>
       <label>Espécie</label><input id="fEsp" list="fEspL" value="${esc(l ? l.especie : '')}" placeholder="ex.: Ipê amarelo" autocomplete="off">
       <datalist id="fEspL">${especies.map((e) => `<option value="${esc(e)}">`).join('')}</datalist>
-      <label>Nome científico <small>(se souber)</small></label><input id="fCie" value="${esc(l ? l.cientifico : '')}" autocomplete="off">
+      <div class="duas precos-form">
+        <div><label>💲 Varejo (unidade)</label><input id="fVar" inputmode="decimal" value="${l ? valorReais(l.varejo) : ''}" placeholder="R$"></div>
+        <div><label>📦 Atacado (unidade)</label><input id="fAta" inputmode="decimal" value="${l ? valorReais(l.atacado) : ''}" placeholder="R$"></div>
+      </div>
       <label>Embalagem (L) · pode marcar mais de uma</label>
       <div class="chips" id="fEmb">${embs.map((e) => `<button class="chip${marcadas.has(e) ? ' on' : ''}" data-e="${e}">${num(e)}</button>`).join('')}
         <input id="fOutra" class="outra" inputmode="decimal" placeholder="outra"></div>
@@ -249,11 +255,12 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
       if (outra && outra > 0) marcadas.add(outra);
       const qtd = parseInt(v('fQtd'), 10);
       const dados = {
-        especie, cientifico: v('fCie'), embalagens: [...marcadas].sort((a2, b2) => a2 - b2),
+        especie, varejo: lerReais(v('fVar')), atacado: lerReais(v('fAta')), embalagens: [...marcadas].sort((a2, b2) => a2 - b2),
         altMin: paraNumero(v('fAmin')), altMax: paraNumero(v('fAmax')),
         qtd: qtd > 0 ? qtd : null, situacao, obs: v('fObs'),
       };
       if (dados.altMin != null && dados.altMax == null) dados.altMax = dados.altMin;
+      for (const k of ['varejo', 'atacado']) if (dados[k] == null) { delete dados[k]; if (l) delete l[k]; } // sem preço: o campo nem existe
       if (l) {
         const mudouTamanho = l.qtd !== dados.qtd || String(l.embalagens) !== String(dados.embalagens);
         Object.assign(l, dados);
@@ -262,7 +269,7 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
         ctx.salvar(); ctx.atualizarMapa(); ctx.toast(`✓ ${l.codigo} salvo`); ficha(l.id);
         return;
       }
-      const novo = { id: proximoId(ctx.lotes()), codigo, lado: '', conferir: [], origem: '', contorno: null, ang: 0, cols: colsPadrao(dados.qtd), larg: 1, comp: 1, ...dados };
+      const novo = { id: proximoId(ctx.lotes()), codigo, lado: '', cientifico: '', conferir: [], origem: '', contorno: null, ang: 0, cols: colsPadrao(dados.qtd), larg: 1, comp: 1, ...dados };
       ctx.lotes().push(novo); ctx.salvar(); ctx.atualizarMapa();
       if (a === 'colocar') colocar(novo.id, { sozinho: true });
       else { fechar(); ctx.toast(`📦 ${codigo} guardado na bandeja`); }

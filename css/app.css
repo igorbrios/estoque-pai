@@ -144,3 +144,19 @@ header button.on { background: #ffd400; color: #111; }
 .vitrine-sw.on { border-color: #1b5e20; color: #1b5e20; }
 .vitrine-sw.on .tg { background: #1b5e20; }
 .vitrine-sw.on .tg::after { left: 25px; }
+
+/* preço do lote: dois blocos lado a lado (ficha) */
+.f-precos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+.f-precos div { background: #eef7ee; border: 2px solid #1b5e20; border-radius: 10px; padding: 4px 8px 6px; }
+.f-precos div.vazio { background: #fff6ea; border-color: #e07a00; }
+.f-precos small { display: block; font-size: 12px; color: #444; font-weight: 700; }
+.f-precos b { font-size: 20px; }
+.f-precos div.vazio b { color: #b35a00; }
+.folha .precos-form input { border-color: #1b5e20; background: #eef7ee; font-weight: 800; }
+/* ☰ Preços: lista de lotes */
+.p-lote { padding: 10px 0; border-bottom: 1px solid #eee; }
+.p-lote small { color: #555; }
+.f-precos.edit label { display: block; margin: 0; background: #eef7ee; border: 2px solid #1b5e20; border-radius: 10px; padding: 4px 8px 6px; font-weight: 400; }
+.f-precos.edit label.vazio { background: #fff6ea; border-color: #e07a00; }
+.folha .f-precos.edit input { height: 32px; border: 0; background: transparent; padding: 0; font-size: 20px; font-weight: 800; }
+.folha .p-min input { width: 70px; height: 40px; font-size: 18px; font-weight: 800; display: inline-block; margin: 4px 4px 0; text-align: center; }

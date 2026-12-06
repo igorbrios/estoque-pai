@@ -3,7 +3,7 @@
 //
 // Na nuvem:  lotes/{codigo} = { dados (o lote em texto), mod, apagado, especie, qtd, situacao }
 //            chao/atual     = { dados, mod }
-//            config/precos  = { dados, mod }   (preço por espécie + embalagem)
+//            config/precos  = { dados, mod }   (ajustes da vitrine: mínimo do atacado)
 //            vitrine/catalogo = { dados, atualizado }  (cópia LIMPA pro site do cliente: a única coisa que o público lê)
 // Quem pode ler e gravar é decidido pelas REGRAS no console do Firebase (só a conta do Igor).
 //
@@ -189,9 +189,9 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
     clearTimeout(tVitrine);
     tVitrine = setTimeout(() => {
       if (!estado.usuario || !estado.pronto || vitrineLa === undefined) return;
-      const itens = ctx.vitrine();
-      const t = JSON.stringify({ versao: 1, itens });
-      vitrine.itens = itens.length;
+      const v = ctx.vitrine();
+      const t = JSON.stringify({ versao: 2, ...v });
+      vitrine.itens = v.itens.length;
       if (t === vitrineLa) return;
       vitrineLa = t;
       const b = F.writeBatch(db);
