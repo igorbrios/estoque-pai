@@ -9,7 +9,7 @@ import { montarVitrine, telaPrecos } from './vitrine.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v14'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v15'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -335,13 +335,30 @@ import('./nuvem.js')
   })
   .catch(() => aplicarChaoBase()); // sem internet na primeira vez
 
-// ---------- funcionar sem internet ----------
+// ---------- funcionar sem internet + atualizar sozinho ----------
 if ('serviceWorker' in navigator) {
-  // chegou versão nova: recarrega uma vez sozinho (não precisa fechar e abrir de novo)
+  // Procura versão nova ao abrir, ao voltar pro app, quando a internet volta e a cada 30 min.
+  // Chegou versão nova: recarrega uma vez, mas NUNCA no meio de uma edição (ficha, formulário, menu ou colocando lote).
   const tinha = !!navigator.serviceWorker.controller;
-  let recarregou = false;
+  let recarregar = false, recarregou = false;
+  const ocupado = () => modo !== 'ver' || $('folha').classList.contains('on') || $('menu').classList.contains('on')
+    || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  function talvezRecarregar() {
+    if (!recarregar || recarregou || ocupado()) return;
+    recarregou = true; location.reload();
+  }
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (tinha && !recarregou) { recarregou = true; location.reload(); }
+    if (!tinha) return; // primeira instalação: não precisa recarregar
+    recarregar = true;
+    talvezRecarregar();
+    if (!recarregou) toast('🔄 Versão nova do app baixada. Ela entra quando você fechar esta tela.');
   });
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').then((r) => r.update()).catch(() => {}));
+  setInterval(talvezRecarregar, 2000);
+  let reg = null;
+  const procurar = () => { if (reg && navigator.onLine !== false) reg.update().catch(() => {}); };
+  const registrar = () => navigator.serviceWorker.register('./sw.js').then((r) => { reg = r; procurar(); }).catch(() => {});
+  if (document.readyState === 'complete') registrar(); else window.addEventListener('load', registrar);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') procurar(); });
+  window.addEventListener('online', procurar);
+  setInterval(procurar, 30 * 60 * 1000);
 }

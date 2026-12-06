@@ -2,7 +2,9 @@
 
 export async function salvarBackup({ chao, lotes, precos }) {
   const hoje = new Date();
-  const dia = hoje.toISOString().slice(0, 10);
+  // data e hora do celular (horário do Brasil), ex.: 2026-12-06-1540
+  const d2 = (n) => String(n).padStart(2, '0');
+  const dia = `${hoje.getFullYear()}-${d2(hoje.getMonth() + 1)}-${d2(hoje.getDate())}-${d2(hoje.getHours())}${d2(hoje.getMinutes())}`;
   const dados = { app: 'viveiro-do-pai', versao: 1, criado: hoje.toISOString(), chao, lotes, precos };
   const nome = `viveiro-backup-${dia}.json`;
   const arquivo = new File([JSON.stringify(dados)], nome, { type: 'application/json' });
