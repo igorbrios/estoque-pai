@@ -3,9 +3,10 @@
 //
 // ctx = { mapa, chao, lotes(), salvar(), atualizarMapa(), toast(t), entrar(modo, texto) , sair() , folha }
 import { onde, area } from './mapa/geometria.js';
+import { prepararFoto, novoIdFoto } from './fotos.js';
 import {
   SITUACAO, EMBALAGENS_COMUNS, aMedir, textoEmbalagem, textoAltura, contornoEm, centroDe,
-  colsPadrao, proximoCodigo, proximoId, enfileirar, textoReais, valorReais, lerReais,
+  colsPadrao, proximoCodigo, proximoId, enfileirar, textoReais, valorReais, lerReais, ehPalmeira,
 } from './lotes.js';
 
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -22,13 +23,17 @@ const resumoLote = (l) => (aMedir(l) ? '<b class="vermelho">⚠ a medir</b>' : `
 export function criarTelas(ctx) {
   const folha = ctx.folha;
   const lote = (id) => ctx.lotes().find((l) => l.id === id);
+  const soLotes = () => ctx.lotes().filter((l) => !ehPalmeira(l)); // a lista tem palmeiras também
   const abrir = (html, alta = false) => {
     folha.className = 'folha on' + (alta ? ' alta' : '');
     folha.innerHTML = html;
     folha.scrollTop = 0;
     folha.onkeydown = null; // cada tela põe o seu
   };
+  // "voltar": botão extra na ficha quando ela foi aberta por outra tela (ex.: lista de preços)
+  let voltar = null; // { id, texto, acao }
   function fechar() {
+    voltar = null;
     folha.className = 'folha';
     folha.onclick = null;
     folha.onkeydown = null;
@@ -36,9 +41,11 @@ export function criarTelas(ctx) {
   }
 
   // ---------- FICHA ----------
-  function ficha(id) {
+  // opcoes.voltar = { texto, acao }: põe um botão pra voltar pra tela de onde veio
+  function ficha(id, opcoes) {
     const l = lote(id);
     if (!l) return;
+    if (opcoes?.voltar) voltar = { id, ...opcoes.voltar };
     ctx.mapa.selecionar({ tipo: 'lote', id });
     const medir = aMedir(l);
     const info = l.contorno ? ctx.mapa.info(id) : null;
@@ -59,6 +66,7 @@ export function criarTelas(ctx) {
           </div></div>
         <button class="f-fechar" data-a="fechar" aria-label="Fechar">✕</button>
       </div>
+      ${l.foto ? '<div class="f-foto" hidden><img alt="Foto da muda"></div>' : ''}
       ${l.contorno ? '<button class="btn verde grande-acao" data-a="mudar">📍 Mudar de lugar</button>' : '<button class="btn verde grande-acao" data-a="colocar">📍 Colocar no mapa</button>'}
       <div class="chips">${Object.entries(SITUACAO).map(([k, s]) => `<button class="chip${l.situacao === k ? ' on' : ''}" data-s="${k}">${s.ic} ${s.tx}</button>`).join('')}</div>
       <div class="f-grade">
@@ -74,12 +82,15 @@ export function criarTelas(ctx) {
         <button class="btn pri" data-a="corrigir">✏️ Corrigir</button>
         ${l.conferir && l.conferir.length ? '<button class="btn" data-a="conferido">✓ Conferido</button>' : ''}
         ${l.contorno ? '<button class="btn" data-a="tirar">📦 Tirar do mapa</button>' : ''}
+        ${voltar && voltar.id === id ? `<button class="btn full" data-a="voltar">${esc(voltar.texto)}</button>` : ''}
       </div>`);
+    if (l.foto) mostrarFoto(folha.querySelector('.f-foto'), l.foto);
     folha.onclick = (e) => {
       const s = e.target.closest('[data-s]');
       if (s) { l.situacao = s.dataset.s; ctx.salvar(); ctx.atualizarMapa(); ficha(id); return; }
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'fechar') fechar();
+      if (a === 'voltar' && voltar) { const v = voltar.acao; voltar = null; ctx.mapa.selecionar(null); v(); return; }
       if (a === 'corrigir') formulario(id);
       if (a === 'vitrine') { if (l.vitrine === false) delete l.vitrine; else l.vitrine = false; ctx.salvar(); ficha(id); }
       if (a === 'conferido') { l.conferir = []; ctx.salvar(); ctx.toast(`✓ ${l.codigo} conferido`); ficha(id); }
@@ -94,7 +105,7 @@ export function criarTelas(ctx) {
   let busca = '';
   function bandeja() {
     ctx.mapa.selecionar(null);
-    const semLugar = ctx.lotes().filter((l) => !l.contorno).sort(ordemBandeja);
+    const semLugar = soLotes().filter((l) => !l.contorno).sort(ordemBandeja);
     abrir(`
       <div class="f-topo"><div class="f-tit"><h2>📦 Sem lugar (${semLugar.length})</h2><div class="cientifico">Escolha o lote que está na sua frente</div></div>
         <button class="f-fechar" data-a="fechar" aria-label="Fechar">✕</button></div>
@@ -145,7 +156,7 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
     const medir = aMedir(l);
     if (!l.cols) l.cols = colsPadrao(l.qtd);
     l.ang = l.ang || 0;
-    const faltam = ctx.lotes().filter((x) => !x.contorno && x.id !== id).length;
+    const faltam = soLotes().filter((x) => !x.contorno && x.id !== id).length;
     ctx.entrar('colocar', l.contorno ? `📍 Mudando ${l.codigo}` : `📍 Colocando ${l.codigo}`, l.contorno ? 'vai pra onde a cruz estiver' : `${faltam} ainda sem lugar`);
     ctx.mapa.selecionar(null);
     ctx.mapa.setPreviaLote((x, y) => ({ ...l, contorno: contornoEm(l, x, y) }));
@@ -187,12 +198,12 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
   }
   function proximo(id, sozinho, pulou = false) {
     if (sozinho) { terminar(); return; }
-    const fila = ctx.lotes().filter((l) => !l.contorno || l.id === id).sort(ordemBandeja);
+    const fila = soLotes().filter((l) => !l.contorno || l.id === id).sort(ordemBandeja);
     const i = fila.findIndex((l) => l.id === id);
     const seguinte = fila.slice(i + 1).find((l) => !l.contorno) || fila.slice(0, i).find((l) => !l.contorno);
     if (seguinte) { colocar(seguinte.id); return; }
     terminar();
-    const restam = ctx.lotes().filter((l) => !l.contorno).length;
+    const restam = soLotes().filter((l) => !l.contorno).length;
     ctx.toast(restam ? `📦 ${restam} ${restam > 1 ? 'lotes continuam' : 'lote continua'} na bandeja` : '🎉 Todos os lotes estão no mapa');
   }
   function terminar() {
@@ -205,8 +216,8 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
   // ---------- LOTE NOVO / CORRIGIR ----------
   function formulario(id = null) {
     const l = id ? lote(id) : null;
-    const especies = [...new Set(ctx.lotes().map((x) => x.especie))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    const embs = [...new Set([...EMBALAGENS_COMUNS, ...ctx.lotes().flatMap((x) => x.embalagens || [])])].sort((a, b) => a - b);
+    const especies = [...new Set(soLotes().map((x) => x.especie))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const embs = [...new Set([...EMBALAGENS_COMUNS, ...soLotes().flatMap((x) => x.embalagens || [])])].sort((a, b) => a - b);
     const marcadas = new Set(l ? l.embalagens : []);
     let situacao = l ? l.situacao : 'venda';
     const codigo = l ? l.codigo : proximoCodigo(ctx.lotes());
@@ -218,6 +229,14 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
       <div class="duas precos-form">
         <div><label>💲 Varejo (unidade)</label><input id="fVar" inputmode="decimal" value="${l ? valorReais(l.varejo) : ''}" placeholder="R$"></div>
         <div><label>📦 Atacado (unidade)</label><input id="fAta" inputmode="decimal" value="${l ? valorReais(l.atacado) : ''}" placeholder="R$"></div>
+      </div>
+      <div class="foto-bloco">
+        <label>📷 Foto da muda <small>(aparece no site)</small></label>
+        ${l ? `<button class="foto-caixa${l.foto ? ' tem' : ''}" data-a="foto" type="button">${l.foto ? '<img alt="Foto da muda">' : '📷 Tirar ou escolher foto'}</button>
+        <div class="duas" id="fFotoBotoes"${l.foto ? '' : ' hidden'}><button class="btn" data-a="foto" type="button">📷 Trocar foto</button><button class="btn perigo" data-a="semFoto" type="button">🗑 Tirar foto</button></div>
+        <div class="foto-st" id="fFotoSt"></div>
+        <input type="file" id="fArq" accept="image/*" hidden>`
+        : '<div class="obs">Salve o lote primeiro. Depois, em ✏️ Corrigir, dá pra pôr a foto.</div>'}
       </div>
       <label>Embalagem (L) · pode marcar mais de uma</label>
       <div class="chips" id="fEmb">${embs.map((e) => `<button class="chip${marcadas.has(e) ? ' on' : ''}" data-e="${e}">${num(e)}</button>`).join('')}
@@ -235,6 +254,8 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
         : '<button class="btn" data-a="bandeja">📦 Só guardar</button><button class="btn verde" data-a="colocar">📍 Colocar no mapa</button>'}
       </div>`, true);
 
+    if (l && l.foto) mostrarFoto(folha.querySelector('.foto-caixa'), l.foto);
+    if (l) folha.querySelector('#fArq').onchange = (e) => { const arq = e.target.files[0]; e.target.value = ''; if (arq) trocarFoto(l, arq); };
     // PC: Enter num campo salva (só no Corrigir; lote novo escolhe se guarda ou coloca no mapa)
     folha.onkeydown = (e) => {
       if (e.key === 'Enter' && l && e.target.tagName === 'INPUT' && e.target.id !== 'fOutra') { e.preventDefault(); folha.querySelector('[data-a="salvar"]').click(); }
@@ -247,6 +268,18 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (!a) return;
       if (a === 'fechar') { l ? ficha(l.id) : fechar(); return; }
+      if (a === 'foto') {
+        if (!ctx.fotos.pode()) { ctx.toast('📷 Para pôr foto, ligue a nuvem: ☰ → Guardar na nuvem'); return; }
+        folha.querySelector('#fArq').click(); return;
+      }
+      if (a === 'semFoto') {
+        if (confirm(`Tirar a foto de ${l.codigo}?\nEla some do app e do site.`)) {
+          ctx.fotos.apagar(l.foto); delete l.foto; ctx.salvar();
+          const cx = folha.querySelector('.foto-caixa'); cx.className = 'foto-caixa'; cx.textContent = '📷 Tirar ou escolher foto';
+          folha.querySelector('#fFotoBotoes').hidden = true; folha.querySelector('#fFotoSt').textContent = '🗑 Foto tirada';
+        }
+        return;
+      }
       if (a === 'apagar') {
         if (confirm(`Apagar ${l.codigo} ${l.especie} de vez?\nIsso não tem volta (a não ser por um backup).`)) {
           ctx.lotes().splice(ctx.lotes().indexOf(l), 1); ctx.salvar(); ctx.atualizarMapa(); fechar(); ctx.toast(`🗑 ${l.codigo} apagado`);
@@ -280,6 +313,34 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
       if (a === 'colocar') colocar(novo.id, { sozinho: true });
       else { fechar(); ctx.toast(`📦 ${codigo} guardado na bandeja`); }
     };
+  }
+
+  // ---------- FOTO ----------
+  // Mostra a foto guardada na nuvem dentro de `caixa` (some se não der pra carregar)
+  async function mostrarFoto(caixa, idFoto) {
+    if (!caixa) return;
+    const url = await ctx.fotos.ler(idFoto).catch(() => null);
+    if (!url || !caixa.isConnected) return;
+    caixa.hidden = false;
+    let img = caixa.querySelector('img');
+    if (!img) { caixa.innerHTML = '<img alt="Foto da muda">'; img = caixa.querySelector('img'); }
+    img.src = url;
+  }
+  // Escolheu a foto: prepara, mostra, sobe. O lote guarda só o id da foto.
+  async function trocarFoto(l, arq) {
+    const st = (t) => { const el = folha.querySelector('#fFotoSt'); if (el) el.textContent = t; };
+    st('⏳ Preparando a foto…');
+    let f;
+    try { f = await prepararFoto(arq); } catch (e) { st('⚠ ' + e.message); return; }
+    const caixa = folha.querySelector('.foto-caixa');
+    if (caixa) { caixa.className = 'foto-caixa tem'; caixa.innerHTML = '<img alt="Foto da muda">'; caixa.querySelector('img').src = f.grande; }
+    const botoes = folha.querySelector('#fFotoBotoes'); if (botoes) botoes.hidden = false;
+    const id = novoIdFoto(), antiga = l.foto;
+    st('⏳ Enviando… (sem internet, sobe quando a rede voltar)');
+    const envio = ctx.fotos.salvar(id, f);
+    l.foto = id; ctx.salvar();
+    if (antiga) ctx.fotos.apagar(antiga);
+    envio.then(() => { st('✓ Foto salva'); ctx.toast(`📷 Foto de ${l.codigo} salva`); }, (e) => st('⚠ Não consegui salvar a foto: ' + (e?.message || e)));
   }
 
   return { ficha, bandeja, colocar, formulario, fechar, terminar };

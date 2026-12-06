@@ -1,7 +1,8 @@
 // estoque-pai — Fase 3: sua planilha no mapa, cadastrar lotes, backup.
 import { criarMapa, TIPOS_REF, PONTOS } from './mapa/mapa.js';
 import { criarEditorChao } from './mapa/chao.js';
-import { SITUACAO, aMedir, diametro, textoEmbalagemCurto, lerPlanilha, juntarPlanilha, textoEmbalagem, enfileirar, proximoId } from './lotes.js';
+import { SITUACAO, aMedir, diametro, textoEmbalagemCurto, lerPlanilha, juntarPlanilha, textoEmbalagem, enfileirar, proximoId, ehPalmeira } from './lotes.js';
+import { criarPalmeiras } from './palmeiras.js';
 import { PLANILHA_INICIAL } from './planilha-inicial.js';
 import { CHAO_BASE, VERSAO_BASE } from './chao-base.js';
 import { criarTelas } from './telas.js';
@@ -9,7 +10,7 @@ import { montarVitrine, telaPrecos } from './vitrine.js';
 import { salvarBackup, lerBackup } from './backup.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v16'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v17'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -28,11 +29,12 @@ function salvarChao(c) { nuvem?.salvouChao(); resumo(); return armazem.gravar('c
 function salvarLotes() { nuvem?.salvouLotes(); resumo(); return armazem.gravar('lotes', lotes).catch(erroGuardar); }
 function salvarPrecos() { nuvem?.salvouPrecos(); return armazem.gravar('precos', precos).catch(erroGuardar); }
 
-let modo = 'ver'; // 'ver' | 'chao' | 'colocar'
+let modo = 'ver'; // 'ver' | 'chao' | 'colocar' | 'palmas'
+const soLotes = () => lotes.filter((l) => !ehPalmeira(l)); // `lotes` guarda as palmeiras também (nuvem e backup iguais)
 
 const mapa = criarMapa($('mapa'), {
   chao,
-  lotes: lotes.filter((l) => l.contorno),
+  lotes: lotes.filter((l) => l.contorno && !ehPalmeira(l)),
   vista,
   margemTopo: 60,
   diametro,
@@ -47,7 +49,8 @@ const mapa = criarMapa($('mapa'), {
   aoTocar,
   aoMudarVista: (v) => armazem.gravar('vista', v).catch(() => {}),
 });
-const atualizarMapa = () => { mapa.setLotes(lotes.filter((l) => l.contorno)); resumo(); };
+const atualizarMapa = () => { mapa.setLotes(lotes.filter((l) => l.contorno && !ehPalmeira(l))); mapa.setPalmas(lotes.filter(ehPalmeira)); resumo(); };
+mapa.setPalmas(lotes.filter(ehPalmeira));
 
 const editor = criarEditorChao({
   mapa,
@@ -67,13 +70,31 @@ const telas = criarTelas({
   atualizarMapa,
   toast,
   entrar: (m, titulo, sub) => setModo(m, titulo, sub),
+  fotos: {
+    pode: () => !!nuvem?.podeFoto(),
+    salvar: (id, f) => (nuvem ? nuvem.salvarFoto(id, f) : Promise.reject(new Error('sem nuvem'))),
+    apagar: (id) => nuvem?.apagarFoto(id),
+    ler: (id) => (nuvem ? nuvem.lerFoto(id) : Promise.resolve(null)),
+  },
   sair: () => setModo('ver'),
+});
+
+const palmeiras = criarPalmeiras({
+  mapa,
+  chao,
+  folha: $('folha'),
+  todos: () => lotes,
+  salvar: salvarLotes,
+  atualizar: atualizarMapa,
+  toast,
+  aviso: (html) => { if (modo === 'palmas') $('aviso').innerHTML = html; },
 });
 
 // ---------- toque no mapa ----------
 function aoTocar(alvo) {
   fecharMenu();
   if (modo === 'chao') { editor.tocar(alvo); return; }
+  if (modo === 'palmas') { palmeiras.tocar(alvo); return; }
   if (modo === 'colocar') return; // colocando: o toque não escolhe nada
   if (alvo && alvo.tipo === 'lote') { telas.ficha(alvo.id); return; }
   telas.fechar();
@@ -87,13 +108,17 @@ function aoTocar(alvo) {
 function setModo(m, titulo, sub) {
   if (modo === 'chao' && m !== 'chao') editor.sair();
   if (modo === 'colocar' && m !== 'colocar') { mapa.setPreviaLote(null); mapa.cruz(-1); }
+  if (modo === 'palmas' && m !== 'palmas') palmeiras.sair();
   modo = m;
   fecharMenu();
   if (m !== 'colocar') telas.fechar();
   document.body.classList.toggle('modo-chao', m === 'chao');
   document.body.classList.toggle('modo-colocar', m === 'colocar');
+  document.body.classList.toggle('modo-palmas', m === 'palmas');
   mapa.modoChao(m === 'chao');
-  $('titulo').textContent = titulo || (m === 'chao' ? '🗺 Editando o chão' : '🌳 Viveiro do Pai');
+  mapa.modoPalmas(m === 'palmas');
+  $('bPalmas').classList.toggle('on', m === 'palmas');
+  $('titulo').textContent = titulo || (m === 'chao' ? '🗺 Editando o chão' : m === 'palmas' ? '🌴 Palmeiras' : '🌳 Viveiro do Pai');
   $('bChao').textContent = m === 'chao' ? 'Pronto ✓' : '🗺 Chão';
   $('resumo').dataset.fixo = sub || '';
   resumo();
@@ -107,30 +132,33 @@ function setModo(m, titulo, sub) {
   } else {
     nav.style.display = 'none'; // sem rodapé: mais mapa na tela
     nav.innerHTML = '';
-    if (m === 'colocar') $('aviso').innerHTML = '<b>NO OLHO</b> · Arraste o <b>mapa</b> até a cruz ficar no meio do lote. Depois toque <b>✓ Colocar aqui</b>.';
+    if (m === 'palmas') palmeiras.entrar();
+    else if (m === 'colocar') $('aviso').innerHTML = '<b>NO OLHO</b> · Arraste o <b>mapa</b> até a cruz ficar no meio do lote. Depois toque <b>✓ Colocar aqui</b>.';
     else avisoVer();
   }
   botoesFlutuantes();
 }
 function avisoVer() {
-  const sem = lotes.filter((l) => !l.contorno).length;
+  const sem = soLotes().filter((l) => !l.contorno).length;
   $('aviso').innerHTML = !chao.length && !lotes.length
     ? '<b>VER</b> · O mapa está vazio. Toque em <b>🗺 Chão</b> para desenhar o viveiro, ou em <b>☰</b> para importar a planilha.'
     : sem ? `<b>📦</b> ${sem} ${sem > 1 ? 'lotes esperando' : 'lote esperando'} lugar. Toque na <b>bandeja</b> embaixo.`
     : '<b>VER</b> · Toque num lote para ver detalhes. Arraste para andar. Dois dedos: zoom.';
 }
 function botoesFlutuantes() {
-  const sem = lotes.filter((l) => !l.contorno).length;
-  const ver = modo === 'ver';
+  const sem = soLotes().filter((l) => !l.contorno).length;
+  const ver = modo === 'ver', palmas = modo === 'palmas';
   $('bBandeja').style.display = ver && sem ? '' : 'none';
   $('bBandeja').textContent = `📦 ${sem} sem lugar`;
-  $('bNovo').style.display = ver ? '' : 'none';
-  $('area').classList.toggle('com-botoes', ver);
+  $('bNovo').style.display = ver || palmas ? '' : 'none';
+  $('bNovo').textContent = palmas ? '＋ Palmeira' : '＋ Lote';
+  $('area').classList.toggle('com-botoes', ver || palmas);
 }
 $('bChao').onclick = () => setModo(modo === 'chao' ? 'ver' : 'chao');
+$('bPalmas').onclick = () => setModo(modo === 'palmas' ? 'ver' : 'palmas');
 $('bTudo').onclick = () => mapa.enquadrar();
 $('bBandeja').onclick = () => telas.bandeja();
-$('bNovo').onclick = () => telas.formulario();
+$('bNovo').onclick = () => (modo === 'palmas' ? palmeiras.nova() : telas.formulario());
 // ao digitar, o navegador às vezes rola a tela pra mostrar o campo: depois, volta tudo pro lugar
 const voltarTela = () => { $('area').scrollTop = 0; $('area').scrollLeft = 0; document.querySelector('.app').scrollTop = 0; };
 $('area').addEventListener('focusout', voltarTela);
@@ -145,10 +173,12 @@ function resumo() {
     $('resumo').textContent = `${n('arvore')} árvores · ${n('trilha')} trilhas · ${n('casa')} construções · ${n('ponto')} pontos`;
     return;
   }
-  const noMapa = lotes.filter((l) => l.contorno).length;
-  const mudas = lotes.reduce((s, l) => s + (l.qtd || 0), 0);
-  $('resumo').textContent = lotes.length
-    ? `${lotes.length} lotes · ${noMapa} no mapa · ${mudas.toLocaleString('pt-BR')} mudas`
+  if (modo === 'palmas') { $('resumo').textContent = palmeiras.resumo(); return; }
+  const ls = soLotes();
+  const noMapa = ls.filter((l) => l.contorno).length;
+  const mudas = ls.reduce((s, l) => s + (l.qtd || 0), 0);
+  $('resumo').textContent = ls.length
+    ? `${ls.length} lotes · ${noMapa} no mapa · ${mudas.toLocaleString('pt-BR')} mudas`
     : `${chao.length} referências · sem lotes ainda`;
   if (estadoNuvem?.usuario) $('resumo').textContent += estadoNuvem.erro ? ' · ☁️⚠' : estadoNuvem.pendentes || !estadoNuvem.pronto ? ' · ☁️⏳' : ' · ☁️✓';
   if (modo === 'ver') { avisoVer(); botoesFlutuantes(); }
@@ -185,7 +215,8 @@ $('menu').onclick = async (e) => {
     if (!r) return;
     ultimoBackup = new Date().toISOString();
     armazem.gravar('ultimoBackup', ultimoBackup).catch(() => {});
-    toast(`💾 Backup ${r.como}: ${r.nome} (${lotes.length} lotes, ${chao.length} referências)`);
+    const np = lotes.length - soLotes().length;
+    toast(`💾 Backup ${r.como}: ${r.nome} (${soLotes().length} lotes${np ? `, ${np} palmeiras` : ''}, ${chao.length} referências)`);
   }
 };
 
@@ -258,8 +289,22 @@ function estadoVitrine() {
   if (!n.pronto) return '⏳ Esperando a nuvem para atualizar a vitrine';
   return v?.quando ? `🌐 Vitrine atualizada ${new Date(v.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : '🌐 Vitrine: atualizando…';
 }
-function abrirPrecos() {
-  telaPrecos({ folha: $('folha'), lotes: () => lotes, config: precos, salvarLotes, salvarConfig: salvarPrecos, estadoVitrine, toast, fechar: () => telas.fechar() });
+function abrirPrecos(voltando = false) {
+  telaPrecos({ folha: $('folha'), lotes: soLotes, config: precos, salvarLotes, salvarConfig: salvarPrecos, estadoVitrine, toast, fechar: () => telas.fechar(), irAoLote }, voltando);
+}
+// Da lista de preços: leva o mapa até o lote. PC: a lista fica aberta ao lado. Celular: abre a ficha, com botão pra voltar.
+const telaLarga = () => matchMedia('(min-width: 900px)').matches;
+function irAoLote(id) {
+  const l = lotes.find((x) => x.id === id);
+  if (!l || !l.contorno) return;
+  const r = $('mapa').getBoundingClientRect();
+  if (telaLarga()) {
+    mapa.selecionar({ tipo: 'lote', id });
+    mapa.voarPara(id, [Math.max(120, (r.width - 400) / 2), r.height / 2]);
+    return;
+  }
+  telas.ficha(id, { voltar: { texto: '💲 Voltar à lista de preços', acao: () => abrirPrecos(true) } });
+  mapa.voarPara(id, [r.width / 2, r.height * 0.2]);
 }
 
 // ---------- aviso rápido ----------
@@ -279,7 +324,7 @@ if (!(await armazem.ler('semeado'))) {
   const jaTinha = new Set(lotes.map((l) => l.codigo));
   lotes = juntarPlanilha(lotes.map((l) => l), daPlanilha.filter((p) => !jaTinha.has(p.codigo))).lotes;
   const b = mapa.caixa();
-  enfileirar(lotes.filter((l) => !l.contorno), b ? b.x + b.w + 3 : 0, b ? b.y : 0);
+  enfileirar(soLotes().filter((l) => !l.contorno), b ? b.x + b.w + 3 : 0, b ? b.y : 0);
   await armazem.gravar('lotes', lotes).catch(erroGuardar);
   await armazem.gravar('semeado', true).catch(() => {});
   mapa.setLotes(lotes.filter((l) => l.contorno));
@@ -312,7 +357,7 @@ import('./nuvem.js')
     lotes: () => lotes,
     chao,
     precos,
-    vitrine: () => montarVitrine(lotes, precos),
+    vitrine: () => montarVitrine(soLotes(), precos),
     proximoId: () => proximoId(lotes),
     aoMudar: () => { // chegou mudança da nuvem
       armazem.gravar('lotes', lotes).catch(() => {});

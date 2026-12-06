@@ -12,7 +12,7 @@ const ULTIMAS = 10; // 10 mudas ou menos = "Últimas unidades"
 const preco = (n) => (typeof n === 'number' && n > 0 ? n : null);
 
 const embs = (l) => [...(l.embalagens || [])].sort((a, b) => a - b);
-export const vaiNaVitrine = (l) => (l.situacao || 'venda') === 'venda' && l.vitrine !== false && l.qtd !== 0 && !!norm(l.especie);
+export const vaiNaVitrine = (l) => l.tipo !== 'palmeira' && (l.situacao || 'venda') === 'venda' && l.vitrine !== false && l.qtd !== 0 && !!norm(l.especie);
 
 // Junta os lotes à venda de mesma espécie + embalagem + preços. Preço diferente = linha separada.
 export function montarVitrine(lotes, config) {
@@ -29,6 +29,7 @@ export function montarVitrine(lotes, config) {
     const maxs = ls.map((l) => l.altMax ?? l.altMin).filter((n) => n != null);
     const contados = ls.every((l) => typeof l.qtd === 'number');
     const total = ls.reduce((s, l) => s + (l.qtd || 0), 0);
+    const comFoto = ls.filter((l) => l.foto).sort((a, b) => (b.mod || 0) - (a.mod || 0))[0]; // a do lote mais recente
     itens.push({
       especie: ls[0].especie.trim(),
       cientifico: (ls.find((l) => l.cientifico) || {}).cientifico || '',
@@ -38,6 +39,7 @@ export function montarVitrine(lotes, config) {
       preco: preco(ls[0].varejo),
       atacado: preco(ls[0].atacado),
       ultimas: contados && total <= ULTIMAS,
+      foto: comFoto ? comFoto.foto : null,
     });
   }
   itens.sort((a, b) => a.especie.localeCompare(b.especie, 'pt-BR') || (a.embalagens[0] || 0) - (b.embalagens[0] || 0)
@@ -52,9 +54,10 @@ const ordemCodigo = (a, b) => (LETRA[a.codigo?.[0]] ?? 3) - (LETRA[b.codigo?.[0]
   || String(a.codigo).localeCompare(String(b.codigo), 'pt-BR', { numeric: true });
 
 // Tela ☰ → 💲 Preços: lista dos lotes pra preencher sentado.
-// ctx = { folha, lotes(), config, salvarLotes(), salvarConfig(), estadoVitrine(), toast(t), fechar() }
-let filtro = 'sem';
-export function telaPrecos(ctx) {
+// ctx = { folha, lotes(), config, salvarLotes(), salvarConfig(), estadoVitrine(), toast(t), fechar(), irAoLote(id) }
+let filtro = 'sem', posicao = 0;
+// voltando: abre no mesmo ponto da lista em que estava
+export function telaPrecos(ctx, voltando = false) {
   const f = ctx.folha;
   const todos = ctx.lotes();
   const comPreco = todos.filter((l) => preco(l.varejo)).length;
@@ -71,11 +74,14 @@ export function telaPrecos(ctx) {
       <button class="chip${filtro === 'todos' ? ' on' : ''}" data-f="todos">Todos</button></div>
     ${lista.length ? '' : `<div class="vazio">${filtro === 'sem' ? '🎉 Todos os lotes têm preço.' : 'Nenhum lote ainda.'}</div>`}
     ${lista.map((l) => `<div class="p-lote" data-l="${l.id}">
-      <div><span class="cod">${esc(l.codigo)}</span><b>${esc(l.especie)}</b> <small>· ${esc(textoEmbalagemCurto(l))} · ${l.qtd ?? '?'} mudas</small></div>
+      <div class="p-nome"><span><span class="cod">${esc(l.codigo)}</span><b>${esc(l.especie)}</b> <small>· ${esc(textoEmbalagemCurto(l))} · ${l.qtd ?? '?'} mudas</small></span>
+        ${l.contorno ? `<button class="p-ir" data-ir="${l.id}" type="button">📍 ver no mapa</button>` : '<small class="p-sem">📦 sem lugar</small>'}</div>
       <div class="f-precos edit">${bloco(l, 'varejo', '💲 Varejo')}${bloco(l, 'atacado', '📦 Atacado')}</div></div>`).join('')}`;
-  f.scrollTop = 0;
+  f.scrollTop = voltando ? posicao : 0;
   f.onclick = (e) => {
     if (e.target.closest('[data-a="fechar"]')) { ctx.fechar(); return; }
+    const ir = e.target.closest('[data-ir]');
+    if (ir) { posicao = f.scrollTop; ctx.irAoLote(+ir.dataset.ir); return; }
     const b = e.target.closest('[data-f]');
     if (b) { filtro = b.dataset.f; telaPrecos(ctx); }
   };

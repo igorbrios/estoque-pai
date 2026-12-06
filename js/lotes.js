@@ -19,6 +19,9 @@ export const SITUACAO = {
   crescendo: { ic: '⟳', tx: 'Crescendo' },
   reservado: { ic: '●', tx: 'Reservado' },
 };
+// Palmeira: uma unidade solta no chão (não é lote). Fica na mesma lista dos lotes, com tipo 'palmeira'.
+export const ehPalmeira = (l) => l.tipo === 'palmeira';
+export const TAMANHOS_PALMEIRA = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 export const EMBALAGENS_COMUNS = [1, 2, 5, 7, 8, 11, 20];
 
 const num = (n, c = 1) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: c });

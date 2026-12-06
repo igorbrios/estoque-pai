@@ -49,6 +49,10 @@ export function criarMapa(host, cfg) {
   let previaLote = null;   // (x, y) => lote com contorno: lote sendo colocado (segue a cruz)
   let cruzBaixo = -1;      // -1 = cruz desligada; senão px escondidos embaixo (painel)
   let modoChao = false;
+  // PALMEIRAS: unidades soltas (um ponto cada). Só aparecem (e só respondem ao toque) no modo palmeiras.
+  let palmas = [];         // [{ id, codigo, x, y }]
+  let modoPalmas = false;
+  let previaPalma = false; // palmeira "fantasma" na cruz (colocando)
   const V = cfg.vista ? { ...cfg.vista } : { s: 22, tx: 0, ty: 0 }; // s = pixels por metro
   const cache = new Map();
 
@@ -189,7 +193,8 @@ export function criarMapa(host, cfg) {
       else { [X, Y] = tela(r.x, r.y); Y += 5; }
       s += `<text class="m-nome-ref" x="${X}" y="${Y}">${esc(r.nome)}</text>`;
     }
-    if (!modoChao) s += etiquetasLotes();
+    if (!modoChao && !modoPalmas) s += etiquetasLotes();
+    if (modoPalmas) s += desenhaPalmas();
     uiG.innerHTML = s;
     const alvo = 90 / V.s, metros = [0.5, 1, 2, 5, 10, 20, 50, 100].find((n) => n >= alvo * 0.6) || 100;
     escalaEl.innerHTML = `${metros.toLocaleString('pt-BR')} m<i style="width:${metros * V.s}px"></i>`;
@@ -216,6 +221,21 @@ export function criarMapa(host, cfg) {
     return s;
   }
 
+  function desenhaPalmas() {
+    let s = '';
+    const nomes = V.s >= 9;
+    for (const p of palmas) {
+      if (p.x == null) continue;
+      const [X, Y] = tela(p.x, p.y);
+      if (X < -40 || Y < -40 || X > W() + 40 || Y > H() + 40) continue;
+      const marcada = sel && sel.tipo === 'palma' && sel.id === p.id;
+      s += `<g class="m-palma${marcada ? ' sel' : ''}"><circle cx="${X}" cy="${Y}" r="15"/><text class="m-icone" x="${X}" y="${Y}">🌴</text>` +
+        (nomes || marcada ? `<text class="m-cod-palma" x="${X}" y="${Y + 28}">${esc(p.codigo || '')}</text>` : '') + '</g>';
+    }
+    if (previaPalma) { const [X, Y] = cruzTela(); s += `<g class="m-palma fant"><circle cx="${X}" cy="${Y}" r="15"/><text class="m-icone" x="${X}" y="${Y}">🌴</text></g>`; }
+    return s;
+  }
+
   // ---------- zoom ----------
   function zoomEm(X, Y, f) {
     const ns = Math.max(3, Math.min(600, V.s * f));
@@ -231,11 +251,16 @@ export function criarMapa(host, cfg) {
     aplica();
   }
   function centrarNaCruz(x, y) { const [cx, cy] = cruzTela(); V.tx = cx - x * V.s; V.ty = cy - y * V.s; aplica(); }
-  function voarPara(id) {
+  // Anda e dá zoom até o lote. ponto = onde na tela ele deve parar (px); padrão: meio, um pouco pra cima.
+  // O lote pisca em amarelo por uns segundos, pra achar no olho.
+  function voarPara(id, ponto) {
     const l = lotes.find((x) => x.id === id); if (!l) return;
     const [cx, cy] = geo(l).centro, alvo = Math.max(V.s, 90);
     const t0 = performance.now(), s0 = V.s, x0 = V.tx, y0 = V.ty;
-    const xA = W() / 2 - cx * alvo, yA = H() * 0.3 - cy * alvo;
+    const [pX, pY] = ponto || [W() / 2, H() * 0.3];
+    const xA = pX - cx * alvo, yA = pY - cy * alvo;
+    const g = lotesG.querySelector(`[data-id="${id}"]`);
+    if (g) { g.classList.remove('piscar'); void g.getBBox(); g.classList.add('piscar'); setTimeout(() => g.classList.remove('piscar'), 3200); }
     (function passo(t) {
       const k = Math.min(1, (t - t0) / 350), e = k * (2 - k);
       V.s = s0 + (alvo - s0) * e; V.tx = x0 + (xA - x0) * e; V.ty = y0 + (yA - y0) * e; aplica();
@@ -252,6 +277,16 @@ export function criarMapa(host, cfg) {
     const el = document.elementFromPoint(e.clientX, e.clientY);
     const ref = el && el.closest && el.closest('[data-ref]');
     const lote = el && el.closest && el.closest('[data-id]');
+    if (modoPalmas) { // só palmeiras: lotes e chão são só referência
+      const [X, Y] = posDedo(e);
+      let melhor = null, dist = 30;
+      for (const p of palmas) {
+        if (p.x == null) continue;
+        const [a, b] = tela(p.x, p.y), d = Math.hypot(a - X, b - Y);
+        if (d < dist) { dist = d; melhor = p.id; }
+      }
+      return melhor ? { tipo: 'palma', id: melhor } : null;
+    }
     if (modoChao) {
       if (ref && host.contains(ref) && ref.dataset.ref) return { tipo: 'ref', id: +ref.dataset.ref };
       // toque "gordo" em árvore / ponto / casa: o mais perto até 28 px
@@ -337,6 +372,9 @@ export function criarMapa(host, cfg) {
       desenhaChao(); lotes.forEach(desenhaLote); aplica();
     },
     modoChao(on) { modoChao = on; host.classList.toggle('m-modo-chao', on); aplica(); },
+    setPalmas(lista) { palmas = lista; aplica(); },
+    modoPalmas(on) { modoPalmas = on; host.classList.toggle('m-modo-palmas', on); aplica(); },
+    previaPalma(on) { previaPalma = on; aplica(); },
     // previa: referência que segue a cruz. cruz(px): liga a cruz com `px` escondidos embaixo; cruz(-1) desliga.
     setPrevia(r) { previa = r; desenhaChao(); aplica(); },
     setPreviaLote(fn) { previaLote = fn; aplica(); },

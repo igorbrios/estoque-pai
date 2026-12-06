@@ -48,3 +48,15 @@
 .m-area text { font: 900 22px system-ui, sans-serif; fill: #6a1b9a; fill-opacity: .85; paint-order: stroke; stroke: #fff; stroke-width: 4px; text-anchor: middle; dominant-baseline: central; }
 .m-area.sel text { fill: #000; stroke: #ffd400; }
 .m-modo-chao .m-area text { fill-opacity: 1; }
+
+/* lote achado pela lista: pisca em amarelo */
+@keyframes m-piscar { 0%, 100% { stroke-width: 4; } 50% { stroke-width: 16; } }
+.m-lote.piscar .m-borda { stroke: #ffd400; animation: m-piscar .8s ease-in-out 4; }
+
+/* palmeiras (aba própria): lotes viram só referência */
+.m-modo-palmas .m-lotes { opacity: .3; pointer-events: none; }
+.m-palma circle { fill: #00897b; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 1px 2px rgba(0,0,0,.45)); }
+.m-palma .m-icone { font-size: 16px; pointer-events: none; }
+.m-palma.sel circle { fill: #ffd400; stroke: #111; }
+.m-palma.fant circle { fill: rgba(0,137,123,.45); stroke-dasharray: 4 3; }
+.m-cod-palma { font: 800 12px system-ui, sans-serif; fill: #004d40; paint-order: stroke; stroke: #fff; stroke-width: 4px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }

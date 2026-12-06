@@ -280,6 +280,24 @@ Se você não acabou de restaurar um backup, toque em CANCELAR.`)) {
     salvouChao() { marcarChao(); guardarMarcas(); subir(); },
     salvouPrecos() { marcarPrecos(); guardarMarcas(); subir(); publicarVitrine(); },
     vitrine: () => ({ ...vitrine }),
+    // FOTOS: vitrine/foto-{id} = { grande, mini, criado }. Público só lê (é a foto que vai pro site).
+    podeFoto: () => !!estado.usuario,
+    salvarFoto(id, f) {
+      if (!estado.usuario) return Promise.reject(new Error('ligue a nuvem'));
+      const b = F.writeBatch(db);
+      b.set(F.doc(db, 'vitrine', 'foto-' + id), { grande: f.grande, mini: f.mini, w: f.w, h: f.h, criado: Date.now() });
+      return b.commit().catch((e) => { throw new Error(traduz(e)); });
+    },
+    apagarFoto(id) {
+      if (!estado.usuario || !id) return;
+      const b = F.writeBatch(db);
+      b.delete(F.doc(db, 'vitrine', 'foto-' + id));
+      b.commit().catch(() => {});
+    },
+    async lerFoto(id) {
+      const s = await F.getDoc(F.doc(db, 'vitrine', 'foto-' + id));
+      return s.exists() ? s.data().grande : null;
+    },
     async entrar() {
       estado.erro = ''; avisa();
       try {
