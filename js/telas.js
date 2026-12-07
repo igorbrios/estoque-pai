@@ -111,7 +111,8 @@ export function criarTelas(ctx) {
         <button class="f-fechar" data-a="fechar" aria-label="Fechar">✕</button></div>
       ${semLugar.length > 1 ? `<button class="btn amarelo full" data-a="todos" style="width:100%;margin:10px 0 2px">🧩 Pôr os ${semLugar.length} no mapa, alinhados</button>` : ''}
       ${semLugar.length ? `<input id="bBusca" placeholder="🔎 buscar: ipê, E14, 7 L…" value="${esc(busca)}" autocomplete="off">` : ''}
-      <div id="bLista"></div>`, true);
+      <div id="bLista"></div>
+      ${semLugar.length ? `<button class="btn perigo full" data-a="apagarTodos" style="width:100%;margin-top:14px">🗑 Apagar ${semLugar.length > 1 ? `os ${semLugar.length} lotes` : 'o lote'} da bandeja</button>` : ''}`, true);
     const desenhaLista = () => {
       const t = norm(busca).split(/\s+/).filter(Boolean);
       const achados = semLugar.filter((l) => {
@@ -137,6 +138,20 @@ export function criarTelas(ctx) {
       const c = e.target.closest('[data-c]');
       if (c) { colocar(+c.dataset.c); return; }
       if (e.target.closest('[data-a="fechar"]')) fechar();
+      if (e.target.closest('[data-a="apagarTodos"]')) {
+        const n = semLugar.length;
+        const lista = semLugar.slice(0, 8).map((l) => `• ${l.codigo} ${l.especie}`).join('\n') + (n > 8 ? `\n… e mais ${n - 8}` : '');
+        if (!confirm(`Apagar DE VEZ ${n > 1 ? `os ${n} lotes` : 'o lote'} da bandeja?\n\n${lista}\n\nIsso não tem volta (a não ser por um backup). Os lotes do mapa e as palmeiras não são tocados.`)) return;
+        const todos = ctx.lotes();
+        for (const l of semLugar) {
+          if (l.foto) ctx.fotos.apagar(l.foto);
+          const i = todos.indexOf(l);
+          if (i >= 0) todos.splice(i, 1);
+        }
+        ctx.salvar(); ctx.atualizarMapa(); fechar();
+        ctx.toast(`🗑 ${n} ${n > 1 ? 'lotes apagados' : 'lote apagado'} da bandeja`);
+        return;
+      }
       if (e.target.closest('[data-a="todos"]') && confirm(`Pôr os ${semLugar.length} lotes no mapa, em colunas (esquerda | direita)?
 Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
         const b = ctx.mapa.caixa();

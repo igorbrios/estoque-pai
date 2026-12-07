@@ -11,7 +11,7 @@ import { salvarBackup, lerBackup } from './backup.js';
 import { exportarPlanilha } from './planilha.js';
 import * as armazem from './armazem.js';
 
-const VERSAO_APP = 'v19'; // igual à VERSAO do sw.js
+const VERSAO_APP = 'v20'; // igual à VERSAO do sw.js
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const curto = (t) => (t.length > 11 ? t.slice(0, 9) + '.' : t);
@@ -372,8 +372,8 @@ import('./nuvem.js')
       armazem.gravar('lotes', lotes).catch(() => {});
       armazem.gravar('chao', chao).catch(() => {});
       armazem.gravar('precos', precos).catch(() => {});
+      atualizarMapa(); // primeiro os lotes (algum pode ter saído do mapa), depois o chão
       mapa.setChao(chao);
-      atualizarMapa();
     },
     aoEstado: (e) => {
       if (e.usuario && e.pronto) aplicarChaoBase(); // já juntou com a nuvem

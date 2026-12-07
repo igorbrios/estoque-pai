@@ -83,7 +83,7 @@ export function criarMapa(host, cfg) {
       else if (r.tipo === 'casa') cantosCasa(r).forEach((p) => add(...p));
       else add(r.x, r.y, r.r || 0.5);
     }
-    for (const l of lotes) l.contorno.forEach((p) => add(...p));
+    for (const l of lotes) if (l.contorno) l.contorno.forEach((p) => add(...p));
     if (x0 === Infinity) return null;
     return { x: x0, y: y0, w: Math.max(4, x1 - x0), h: Math.max(4, y1 - y0) };
   }
@@ -153,7 +153,7 @@ export function criarMapa(host, cfg) {
     lotesG.innerHTML = '';
     const ids = new Set(lotes.map((l) => l.id));
     for (const k of cache.keys()) if (!ids.has(k)) cache.delete(k);
-    lotes.forEach(desenhaLote);
+    lotes.filter((l) => l.contorno).forEach(desenhaLote);
     desenhaGrade();
   }
 
@@ -203,7 +203,7 @@ export function criarMapa(host, cfg) {
     let s = '';
     const caixas = [];
     const ehSel = (l) => sel && sel.tipo === 'lote' && sel.id === l.id;
-    const ordem = [...lotes].sort((a, b) => ehSel(b) - ehSel(a) || geo(b).vagas * geo(b).d ** 2 - geo(a).vagas * geo(a).d ** 2);
+    const ordem = lotes.filter((l) => l.contorno).sort((a, b) => ehSel(b) - ehSel(a) || geo(b).vagas * geo(b).d ** 2 - geo(a).vagas * geo(a).d ** 2);
     const nivel = V.s < 16 ? 'longe' : V.s < 40 ? 'medio' : 'perto';
     for (const l of ordem) {
       if (cfg.soEtiquetaSelecionada && !ehSel(l)) continue;
@@ -254,7 +254,7 @@ export function criarMapa(host, cfg) {
   // Anda e dá zoom até o lote. ponto = onde na tela ele deve parar (px); padrão: meio, um pouco pra cima.
   // O lote pisca em amarelo por uns segundos, pra achar no olho.
   function voarPara(id, ponto) {
-    const l = lotes.find((x) => x.id === id); if (!l) return;
+    const l = lotes.find((x) => x.id === id); if (!l || !l.contorno) return;
     const [cx, cy] = geo(l).centro, alvo = Math.max(V.s, 90);
     const t0 = performance.now(), s0 = V.s, x0 = V.tx, y0 = V.ty;
     const [pX, pY] = ponto || [W() / 2, H() * 0.3];
@@ -303,6 +303,7 @@ export function criarMapa(host, cfg) {
     const [X, Y] = posDedo(e);
     let melhor = null, dist = 28;
     for (const l of lotes) {
+      if (!l.contorno) continue;
       const [a, b] = tela(...geo(l).centro), d = Math.hypot(a - X, b - Y);
       if (d < dist) { dist = d; melhor = l.id; }
     }
@@ -369,7 +370,7 @@ export function criarMapa(host, cfg) {
     setChao(novo) { chao = novo; desenhaChao(); aplica(); },
     selecionar(s) {
       sel = s;
-      desenhaChao(); lotes.forEach(desenhaLote); aplica();
+      desenhaChao(); lotes.filter((l) => l.contorno).forEach(desenhaLote); aplica();
     },
     modoChao(on) { modoChao = on; host.classList.toggle('m-modo-chao', on); aplica(); },
     setPalmas(lista) { palmas = lista; aplica(); },
@@ -381,7 +382,7 @@ export function criarMapa(host, cfg) {
     redesenhar() { desenhaChao(); aplica(); },
     cruz(baixo) { cruzBaixo = baixo; aplica(); },
     pontoCruz() { return noMundo(...cruzTela()); },
-    info(id) { const l = lotes.find((x) => x.id === id); if (!l) return null; const G = geo(l); return { centro: G.centro, vagas: G.vagas }; },
+    info(id) { const l = lotes.find((x) => x.id === id); if (!l || !l.contorno) return null; const G = geo(l); return { centro: G.centro, vagas: G.vagas }; },
     temAlgo() { return !!caixa(); },
     caixa() { return caixa(); },
   };
