@@ -3,7 +3,8 @@
 //
 // ctx = { mapa, chao, lotes(), salvar(), atualizarMapa(), toast(t), entrar(modo, texto) , sair() , folha }
 import { onde, area } from './mapa/geometria.js';
-import { prepararFoto, novoIdFoto } from './fotos.js';
+import { abrirImagem, prepararQuadrada, novoIdFoto } from './fotos.js';
+import { recortar } from './recorte.js';
 import {
   SITUACAO, EMBALAGENS_COMUNS, aMedir, textoEmbalagem, textoAltura, contornoEm, centroDe,
   colsPadrao, proximoCodigo, proximoId, enfileirar, textoReais, valorReais, lerReais, ehPalmeira,
@@ -344,9 +345,14 @@ Depois arrume cada um: toque no lote → 📍 Mudar de lugar.`)) {
   // Escolheu a foto: prepara, mostra, sobe. O lote guarda só o id da foto.
   async function trocarFoto(l, arq) {
     const st = (t) => { const el = folha.querySelector('#fFotoSt'); if (el) el.textContent = t; };
-    st('⏳ Preparando a foto…');
+    st('⏳ Abrindo a foto…');
     let f;
-    try { f = await prepararFoto(arq); } catch (e) { st('⚠ ' + e.message); return; }
+    try {
+      const corte = await recortar(await abrirImagem(arq)); // sempre quadrada: você escolhe o pedaço
+      if (!corte) { st(''); return; }
+      st('⏳ Preparando a foto…');
+      f = prepararQuadrada(corte.fonte, corte);
+    } catch (e) { st('⚠ ' + e.message); return; }
     const caixa = folha.querySelector('.foto-caixa');
     if (caixa) { caixa.className = 'foto-caixa tem'; caixa.innerHTML = '<img alt="Foto da muda">'; caixa.querySelector('img').src = f.grande; }
     const botoes = folha.querySelector('#fFotoBotoes'); if (botoes) botoes.hidden = false;
