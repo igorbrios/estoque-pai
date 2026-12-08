@@ -1,5 +1,5 @@
 // PLANILHA DO ESTOQUE (.xlsx): abre no Excel, no Google Planilhas e no celular. Feita aqui mesmo, sem internet.
-// Abas: Por embalagem · Por espécie · Todos os lotes · Palmeiras · Palmeiras (uma por linha)
+// Abas: Relação por embalagem · Por embalagem · Por espécie · Todos os lotes · Palmeiras · Palmeiras (uma por linha)
 // Valor = quantidade × preço por muda. Lote sem preço conta nas mudas, mas não no valor.
 import { SITUACAO, ehPalmeira, textoEmbalagem, textoAltura, centroDe } from './lotes.js';
 
@@ -54,6 +54,31 @@ export function montarPlanilha(todos, chao) {
     total: ['TOTAL', ...linhaResumo(somar(lotes))],
   });
 
+  // 0. relação completa por embalagem: título de cada tamanho, os lotes dele, subtotal; total geral no fim (vai na frente)
+  const ordemCod = (a, b) => porNome(a.codigo, b.codigo);
+  const obsDe = (l) => [!l.qtd ? 'a medir' : '', l.conferir && l.conferir.length ? 'conferir ' + l.conferir.join(', ') : '', l.obs || ''].filter(Boolean).join(' · ');
+  const relacao = [];
+  for (const [emb, ls] of porEmb) {
+    const nomeEmb = emb === '—' ? 'sem embalagem' : emb, t = somar(ls);
+    relacao.push({ tipo: 'grupo', v: `📦 ${nomeEmb}  ·  ${t.lotes} ${t.lotes > 1 ? 'lotes' : 'lote'}  ·  ${t.mudas.toLocaleString('pt-BR')} mudas` });
+    for (const l of [...ls].sort((a, b) => porNome(a.especie, b.especie) || ordemCod(a, b))) {
+      const q = l.qtd || 0, v = preco(l.varejo), a = preco(l.atacado);
+      relacao.push([l.especie, l.codigo, textoAltura(l), l.qtd || null, situacao(l), v ?? 'sem preço', a, v ? q * v : null, a ? q * a : null,
+        l.contorno ? areaMaisPerto(...centroDe(l), chao) : 'sem lugar', obsDe(l)]);
+    }
+    relacao.push({ tipo: 'sub', v: [`Subtotal ${nomeEmb}`, `${t.lotes} ${t.lotes > 1 ? 'lotes' : 'lote'}`, '', t.mudas, '', null, null, t.varejo, t.atacado, '',
+      t.semPreco ? `${t.semPreco.toLocaleString('pt-BR')} mudas sem preço` : t.mudas ? 'todas com preço' : ''] });
+    relacao.push({ tipo: 'vazio' });
+  }
+  const tg = somar(lotes);
+  abas.unshift({
+    nome: 'Relação por embalagem',
+    colunas: [['Espécie', 28, T], ['Código', 9, T], ['Altura', 12, T], ['Quantidade', 11, I], ['Situação', 11, T], ['Varejo (muda)', 13, R], ['Atacado (muda)', 14, R],
+      ['Valor varejo', 14, R], ['Valor atacado', 14, R], ['Área', 9, T], ['Obs.', 40, T]],
+    linhas: relacao,
+    total: ['TOTAL GERAL', `${tg.lotes} lotes`, '', tg.mudas, '', null, null, tg.varejo, tg.atacado, '', tg.semPreco ? `${tg.semPreco.toLocaleString('pt-BR')} mudas sem preço` : ''],
+  });
+
   // 2. por espécie (e embalagem)
   const porEsp = [...agrupar(lotes, (l) => (l.especie || '').trim().toLowerCase() + '#' + textoEmbalagem(l)).values()]
     .sort((a, b) => porNome(a[0].especie, b[0].especie) || ordemEmb(a[0]) - ordemEmb(b[0]));
@@ -65,7 +90,6 @@ export function montarPlanilha(todos, chao) {
   });
 
   // 3. todos os lotes
-  const ordemCod = (a, b) => porNome(a.codigo, b.codigo);
   abas.push({
     nome: 'Todos os lotes',
     colunas: [['Código', 8, T], ['Espécie', 28, T], ['Embalagem', 12, T], ['Altura', 12, T], ['Quantidade', 11, I], ['Situação', 11, T],
@@ -73,7 +97,7 @@ export function montarPlanilha(todos, chao) {
     linhas: [...lotes].sort(ordemCod).map((l) => {
       const q = l.qtd || 0, v = preco(l.varejo), a = preco(l.atacado);
       const area = l.contorno ? areaMaisPerto(...centroDe(l), chao) : 'sem lugar';
-      const obs = [!l.qtd ? 'a medir' : '', l.conferir && l.conferir.length ? 'conferir ' + l.conferir.join(', ') : '', l.obs || ''].filter(Boolean).join(' · ');
+      const obs = obsDe(l);
       return [l.codigo, l.especie, textoEmbalagem(l), textoAltura(l), l.qtd || null, situacao(l),
         v ?? 'sem preço', a, v ? q * v : null, a ? q * a : null, area, l.vitrine === false ? 'não' : 'sim', obs];
     }),
@@ -110,7 +134,7 @@ export function montarPlanilha(todos, chao) {
 // ---------- arquivo .xlsx (um .zip com XMLs dentro) ----------
 const xml = (t) => String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const letra = (i) => { let s = ''; i++; while (i) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
-// estilos (posição em cellXfs): 0 normal, 1 cabeçalho, 2 R$, 3 inteiro, 4 total texto, 5 total R$, 6 total inteiro, 7 decimal, 8 total decimal
+// estilos (posição em cellXfs): 0 normal, 1 cabeçalho, 2 R$, 3 inteiro, 4 total texto, 5 total R$, 6 total inteiro, 7 decimal, 8 total decimal, 9 título de grupo
 const ESTILO = { txt: [0, 4], rs: [2, 5], int: [3, 6], dec: [7, 8] };
 
 function folhaXml(aba) {
@@ -121,7 +145,14 @@ function folhaXml(aba) {
   };
   const linhas = [];
   linhas.push(`<row r="1">${aba.colunas.map((c, i) => cel(letra(i) + 1, c[0], 1)).join('')}</row>`);
-  aba.linhas.forEach((ln, j) => linhas.push(`<row r="${j + 2}">${ln.map((v, i) => cel(letra(i) + (j + 2), v, ESTILO[aba.colunas[i][2]][0])).join('')}</row>`));
+  // linha comum = lista de valores; ou { tipo: 'grupo', v: 'título' } · { tipo: 'sub', v: [...] } (negrito) · { tipo: 'vazio' }
+  aba.linhas.forEach((ln, j) => {
+    const r = j + 2;
+    if (Array.isArray(ln)) { linhas.push(`<row r="${r}">${ln.map((v, i) => cel(letra(i) + r, v, ESTILO[aba.colunas[i][2]][0])).join('')}</row>`); return; }
+    if (ln.tipo === 'grupo') { linhas.push(`<row r="${r}" ht="22" customHeight="1">${aba.colunas.map((c, i) => (i ? `<c r="${letra(i) + r}" s="9"/>` : cel(letra(i) + r, ln.v, 9))).join('')}</row>`); return; }
+    if (ln.tipo === 'sub') { linhas.push(`<row r="${r}">${ln.v.map((v, i) => cel(letra(i) + r, v, ESTILO[aba.colunas[i][2]][1]) || `<c r="${letra(i) + r}" s="4"/>`).join('')}</row>`); return; }
+    linhas.push(`<row r="${r}"/>`);
+  });
   if (aba.total) { const r = aba.linhas.length + 2; linhas.push(`<row r="${r}">${aba.total.map((v, i) => cel(letra(i) + r, v, ESTILO[aba.colunas[i][2]][1]) || `<c r="${letra(i) + r}" s="4"/>`).join('')}</row>`); }
   if (!aba.linhas.length) linhas.push('<row r="2"><c r="A2" t="inlineStr"><is><t>(nada ainda)</t></is></c></row>');
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -134,12 +165,13 @@ function folhaXml(aba) {
 const ESTILOS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
   + '<numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="0.0"/></numFmts>'
-  + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-  + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
-  + '<fill><patternFill patternType="solid"><fgColor rgb="FFE8F0E6"/><bgColor indexed="64"/></patternFill></fill></fills>'
+  + '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
+  + '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+  + '<fill><patternFill patternType="solid"><fgColor rgb="FFE8F0E6"/><bgColor indexed="64"/></patternFill></fill>'
+  + '<fill><patternFill patternType="solid"><fgColor rgb="FF2F5D3A"/><bgColor indexed="64"/></patternFill></fill></fills>'
   + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
   + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-  + '<cellXfs count="9">'
+  + '<cellXfs count="10">'
   + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
   + '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
   + '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
@@ -149,6 +181,7 @@ const ESTILOS = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
   + '<xf numFmtId="3" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>'
   + '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
   + '<xf numFmtId="165" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>'
+  + '<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>'
   + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 function arquivosXlsx(abas) {
